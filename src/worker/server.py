@@ -219,14 +219,18 @@ class WorkerServer:
     ):
         if not valid_id(worker_id) or not 0 < worker_session < 2**64:
             raise ValueError("invalid worker identity")
+        if policy is None:
+            policy = BoundedFifo(queue_capacity)
         self.state = WorkerState(
             worker_id, worker_session, queue_capacity, slots=slots, policy=policy,
             record_capacity=record_capacity, retention_ns=retention_ns,
         )
-        # Every admitted attempt holds its Execute stream until it ends. Three
-        # more streams let duplicates and rejections get answers while the worker
-        # is full. The limits never drop below those of the original single slot.
-        execute_streams = max(8, slots + queue_capacity + 3)
+        # Every admitted attempt holds its Execute stream until it ends, and the
+        # policy admits at most slots + policy.queue_capacity of them, so the
+        # streams cannot run out before the policy rejects. Three more streams
+        # let duplicates and rejections get answers while the worker is full.
+        # The limits never drop below those of the original single slot.
+        execute_streams = max(8, slots + policy.queue_capacity + 3)
         # Eight threads beyond the streams keep snapshots served while every stream waits.
         rpc_threads = execute_streams + 8
         self._pool = ThreadPoolExecutor(max_workers=rpc_threads)
@@ -281,9 +285,8 @@ def main():
         parser.error("--slots must be positive")
     if args.max_queued_work_ms < 0:
         parser.error("--max-queued-work-ms must be nonnegative")
-    # --queue-capacity also sizes the RPC limits, so work-cap still reads it.
     if args.policy == "work-cap":
-        policy = WorkCapFifo(args.max_queued_work_ms * 1_000_000)
+        policy = WorkCapFifo(args.queue_capacity, args.max_queued_work_ms * 1_000_000)
     elif args.policy == "deadline":
         policy = DeadlineAware(args.queue_capacity)
     else:

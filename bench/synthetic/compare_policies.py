@@ -3,8 +3,9 @@
 For every (rate, seed) pair this writes one workload file, then replays that
 file once per policy against a fresh Worker process, so all policies see
 byte-identical input. The seed picks the trace window. Each run becomes one
-CSV row with goodput, latency percentiles, the rejection rate, and the count
-of each rejection reason.
+CSV row with goodput, latency percentiles, the rejection rate, the transport
+error and timeout counts, and the count of each rejection reason. A row with
+transport errors is not usable: some requests never reached the policy.
 """
 
 import argparse
@@ -27,6 +28,7 @@ SUMMARY_FIELDS = [
     "request_count", "goodput_per_second", "p95_success_latency_ms",
     "p99_success_latency_ms", "rejection_rate",
 ]
+STATUS_FIELDS = ["transport_error", "timeout"]
 
 
 def pick_start_s(trace: list[TraceRequest], duration_s: float, seed: int) -> float:
@@ -89,13 +91,17 @@ def run_policy(policy: str, workload_path: Path, args: argparse.Namespace) -> di
         "policy": policy,
         "workload_sha256": hashlib.sha256(content).hexdigest(),
         **{field: summary[field] for field in SUMMARY_FIELDS},
+        **{status: summary["status_counts"].get(status, 0) for status in STATUS_FIELDS},
         **summary["rejection_reasons"],
     }
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
     """Write rows with one column per rejection reason seen in any run."""
-    fields = ["policy", "rate_per_second", "seed", "workload_sha256", *SUMMARY_FIELDS]
+    fields = [
+        "policy", "rate_per_second", "seed", "workload_sha256",
+        *SUMMARY_FIELDS, *STATUS_FIELDS,
+    ]
     reasons = set()
     for row in rows:
         reasons |= row.keys() - set(fields)
@@ -134,6 +140,12 @@ def main():
             rows.append({"rate_per_second": rate, "seed": seed, **row})
             goodput = row["goodput_per_second"]
             print(f"{policy} rate={rate:g} seed={seed}: goodput {goodput:.2f}/s")
+            if row["transport_error"]:
+                print(
+                    f"WARNING: {policy} rate={rate:g} seed={seed} had "
+                    f"{row['transport_error']} transport errors; this row is not usable",
+                    file=sys.stderr,
+                )
     write_csv(args.output, rows)
     print(f"Wrote {len(rows)} rows to {args.output}")
 

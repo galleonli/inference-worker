@@ -1,5 +1,6 @@
 import hashlib
 import json
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from src.worker.generated import worker_pb2_grpc as rpc
 from src.worker.policy import (
     BoundedFifo, DeadlineAware, Load, RecordEstimate, WorkCapFifo,
 )
+from src.worker.executor import execute_synthetic
 from src.worker.server import WorkerServer
 from src.worker.state import AdmissionRejected, Attempt, WorkerState
 
@@ -71,29 +73,37 @@ class BoundedFifoTests(unittest.TestCase):
 
 class WorkCapFifoTests(unittest.TestCase):
     def test_accepts_when_queued_work_reaches_cap_exactly(self):
-        policy = WorkCapFifo(max_queued_work_ns=30)
+        policy = WorkCapFifo(queue_capacity=4, max_queued_work_ns=30)
 
         reason = policy.rejection(full_load(RecordEstimate(20, None)), RecordEstimate(10, None))
 
         self.assertIsNone(reason)
 
     def test_rejects_when_queued_work_would_exceed_cap(self):
-        policy = WorkCapFifo(max_queued_work_ns=30)
+        policy = WorkCapFifo(queue_capacity=4, max_queued_work_ns=30)
 
         reason = policy.rejection(full_load(RecordEstimate(20, None)), RecordEstimate(11, None))
 
         self.assertEqual(reason, "OVERLOADED")
 
+    def test_rejects_when_queue_is_full_even_under_work_cap(self):
+        policy = WorkCapFifo(queue_capacity=1, max_queued_work_ns=1_000)
+
+        reason = policy.rejection(full_load(RecordEstimate(1, None)), RecordEstimate(1, None))
+
+        self.assertEqual(reason, "OVERLOADED")
+
     def test_accepts_any_work_into_free_slot(self):
-        policy = WorkCapFifo(max_queued_work_ns=0)
+        policy = WorkCapFifo(queue_capacity=0, max_queued_work_ns=0)
         load = Load(now_ns=0, free_slot_count=1, slot_remaining_work_ns=[], queued=[])
 
         reason = policy.rejection(load, RecordEstimate(1_000, None))
 
         self.assertIsNone(reason)
 
-    def test_state_rejects_by_queued_work_not_queue_length(self):
-        state = WorkerState("worker-1", 1, 0, policy=WorkCapFifo(max_queued_work_ns=30))
+    def test_state_rejects_by_queued_work_below_queue_capacity(self):
+        policy = WorkCapFifo(queue_capacity=10, max_queued_work_ns=30)
+        state = WorkerState("worker-1", 1, 0, policy=policy)
         state.admit(make_attempt("running", 100), 1)
         for name in "abc":
             state.admit(make_attempt(name, 10), 1)
@@ -105,7 +115,8 @@ class WorkCapFifoTests(unittest.TestCase):
         self.assertEqual(state.snapshot().queued_count, 3)
 
     def test_runs_queued_records_in_acceptance_order(self):
-        state = WorkerState("worker-1", 1, 0, policy=WorkCapFifo(max_queued_work_ns=100))
+        policy = WorkCapFifo(queue_capacity=4, max_queued_work_ns=100)
+        state = WorkerState("worker-1", 1, 0, policy=policy)
         for name, work_ns in [("a", 10), ("b", 30), ("c", 20)]:
             state.admit(make_attempt(name, work_ns), 1)
 
@@ -179,6 +190,31 @@ class DeadlineAwareTests(unittest.TestCase):
         self.assertEqual(order, ["running", "tie-1", "tie-2", "late", "none"])
 
 
+class ActiveBoundTests(unittest.TestCase):
+    def test_active_records_never_exceed_slots_plus_queue_capacity(self):
+        policies = [
+            BoundedFifo(queue_capacity=3),
+            WorkCapFifo(queue_capacity=3, max_queued_work_ns=10**12),
+            DeadlineAware(queue_capacity=3),
+        ]
+        for policy in policies:
+            with self.subTest(policy=type(policy).__name__):
+                state = WorkerState("worker-1", 1, 0, slots=2, policy=policy)
+                active_counts = []
+                reasons = []
+
+                for index in range(10):
+                    try:
+                        state.admit(make_attempt(f"attempt-{index}"), 1)
+                    except AdmissionRejected as rejected:
+                        reasons.append(rejected.reason)
+                    snapshot = state.snapshot()
+                    active_counts.append(snapshot.running_count + snapshot.queued_count)
+
+                self.assertEqual(max(active_counts), 5)
+                self.assertEqual(reasons, ["OVERLOADED"] * 5)
+
+
 def request(attempt_id, work_ns, budget_ns):
     payload = json.dumps({"work_ns": work_ns}).encode()
     return pb.ExecuteRequest(
@@ -205,6 +241,34 @@ class PolicyServerTests(unittest.TestCase):
 
         self.assertEqual(len(messages), 1)
         self.assertEqual(messages[0].rejection.reason, pb.DEADLINE_INFEASIBLE)
+
+    def test_streams_are_sized_from_the_policy_queue_capacity(self):
+        release = Event()
+        policy = WorkCapFifo(queue_capacity=10, max_queued_work_ns=10**12)
+        server = WorkerServer(
+            "127.0.0.1:0", queue_capacity=0, policy=policy,
+            execute=lambda attempt: execute_synthetic(attempt, release=release),
+        )
+        server.start()
+        self.addCleanup(server.stop)
+        self.addCleanup(release.set)
+        channel = grpc.insecure_channel(f"127.0.0.1:{server.port}")
+        self.addCleanup(channel.close)
+        stub = rpc.WorkerServiceStub(channel)
+
+        # One slot and ten queued records fill the policy, so one of twelve
+        # concurrent streams is rejected by the policy, not by the transport.
+        streams = [
+            stub.Execute(request(f"attempt-{index}", 0, 5_000_000_000), timeout=5)
+            for index in range(12)
+        ]
+        first_messages = [next(stream) for stream in streams]
+        release.set()
+
+        admissions = [m.admission.disposition for m in first_messages if m.HasField("admission")]
+        rejections = [m.rejection.reason for m in first_messages if m.HasField("rejection")]
+        self.assertEqual(admissions, [pb.ACCEPTED] * 11)
+        self.assertEqual(rejections, [pb.OVERLOADED])
 
 
 if __name__ == "__main__":

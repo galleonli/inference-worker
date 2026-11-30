@@ -38,6 +38,7 @@ class ComparePoliciesTests(unittest.TestCase):
         self.assertEqual([row["policy"] for row in rows], ["fifo", "work-cap", "deadline"])
         self.assertEqual(len({row["workload_sha256"] for row in rows}), 1)
         self.assertEqual({row["request_count"] for row in rows}, {"10"})
+        self.assertEqual({(row["transport_error"], row["timeout"]) for row in rows}, {("0", "0")})
         self.assertEqual(workload_files, ["comparison-rate50-seed3.json"])
 
 

@@ -45,6 +45,8 @@ duplicate request can still read its receipt and outcome.
 - Every active record is in exactly one of the slots or the queue. Terminal
   records are in neither and have `expires_ns` set. Active records are never
   evicted.
+- At most `slots + policy.queue_capacity` records are active, because every
+  policy rejects once `queue_capacity` records wait.
 - The record table holds at most `record_capacity` entries, active and
   retained together.
 
@@ -79,16 +81,27 @@ estimated work of each held slot, and the queued records' estimated work and
 deadlines in acceptance order. `candidate` is the new attempt's estimate and
 deadline.
 
-**BoundedFifo(queue_capacity)**, the default. Accept if a slot is free or the
-queue holds fewer than `queue_capacity` records; otherwise `OVERLOADED`.
-Freed slots go to the oldest queued record.
+Every policy has a `queue_capacity` and starts with the same check: if every
+slot is held and `queue_capacity` records wait, reject with `OVERLOADED`.
 
-**WorkCapFifo(max_queued_work_ns)**. Accept if a slot is free. Otherwise
-reject with `OVERLOADED` when the queued estimated work plus the candidate's
-exceeds `max_queued_work_ns`. Freed slots go to the oldest queued record.
+**Execute stream limit.** Each admitted attempt keeps its Execute stream open
+until it ends, and `WorkerService` refuses streams beyond a fixed limit with
+`RESOURCE_EXHAUSTED`. `WorkerServer` sets that limit to
+`max(8, slots + policy.queue_capacity + 3)`, from the policy it runs rather
+than a separate setting. The policy therefore always rejects before the
+streams run out, and the three spare streams leave room for duplicates and
+rejections. With no policy given, `WorkerServer` builds
+`BoundedFifo(queue_capacity)`, exactly as `WorkerState` does.
 
-**DeadlineAware(queue_capacity)**. If every slot is held and the queue holds
-`queue_capacity` records, reject with `OVERLOADED`. Otherwise plan from the
+**BoundedFifo(queue_capacity)**, the default. Only the common check. Freed
+slots go to the oldest queued record.
+
+**WorkCapFifo(queue_capacity, max_queued_work_ns)**. After the common check,
+reject with `OVERLOADED` when every slot is held and the queued estimated work
+plus the candidate's exceeds `max_queued_work_ns`. Freed slots go to the
+oldest queued record.
+
+**DeadlineAware(queue_capacity)**. After the common check, plan from the
 arrival time `t`:
 
 1. Each slot becomes free at `t` if empty, at `t` plus the full estimate if

@@ -17,11 +17,12 @@ from a real LLM serving trace.
   a freed slot is refilled from the queue at once.
 - **Bounded admission through a policy.** The admission policy decides which
   requests are accepted and which queued request takes a freed slot. Three are
-  included: bounded FIFO (the default: at most `Q` waiting, otherwise
-  `OVERLOADED`), work-capped FIFO (bounds the queued estimated work), and
-  deadline-aware (accepts only if an earliest-deadline-first plan keeps every
-  queued request and the new one within their deadlines, otherwise
-  `DEADLINE_INFEASIBLE`). See [docs/design.md](docs/design.md).
+  included, and each rejects with `OVERLOADED` once `Q` requests wait:
+  bounded FIFO (the default), work-capped FIFO (also bounds the queued
+  estimated work), and deadline-aware (also accepts only if an
+  earliest-deadline-first plan keeps every queued request and the new one
+  within their deadlines, otherwise `DEADLINE_INFEASIBLE`). At most `N + Q`
+  requests are active. See [docs/design.md](docs/design.md).
 - **Deadlines.** Every request carries a remaining time budget. A request whose
   deadline passes before it starts is never executed.
 - **Cancellation.** A request cancelled before it starts leaves the queue. Once
@@ -92,10 +93,10 @@ In another terminal:
 The client prints the admission event, the outcome event, and a snapshot.
 Server options: `--slots` (default 1), `--policy` (`fifo`, `work-cap`, or
 `deadline`; default `fifo`), `--queue-capacity` (default 4; the queue limit for
-`fifo` and `deadline`), `--max-queued-work-ms` (default 1000; the limit for
+every policy), `--max-queued-work-ms` (default 1000; the extra work limit for
 `work-cap`), `--record-capacity` (default 1024), `--retention-seconds`
-(default 60). The RPC concurrency limits grow with `--slots` and
-`--queue-capacity`.
+(default 60). The RPC concurrency limits are sized from `--slots` and the
+policy's queue limit, so the policy always rejects before the transport does.
 
 The request payload is UTF-8 JSON such as `{"work_ns":10000000,"text":"hello"}`.
 `work_ns` is an integer from 0 to 5,000,000,000 and `text` is optional. Payloads
@@ -160,7 +161,10 @@ until they are measured on a GPU, and both are written into the schedule.
 `compare_policies.py` writes one schedule per rate and seed next to the CSV,
 with the seed choosing the trace window, and replays it under each policy
 against a fresh worker process. Rows for the same rate and seed have the same
-`workload_sha256`.
+`workload_sha256`. The `transport_error` and `timeout` columns count requests
+that got no admission answer or ran out of time; the script prints a warning
+for any row with transport errors, because those requests never reached the
+policy and the row cannot be compared.
 
 ## Status
 

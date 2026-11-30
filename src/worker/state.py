@@ -57,7 +57,8 @@ class AdmissionResult:
     outcome: ExecutionOutcome | None = None
 
 
-@dataclass
+# eq=False: slot and queue lookups must match this record object, not equal fields.
+@dataclass(eq=False)
 class _Record:
     attempt: Attempt
     receipt: Receipt
@@ -97,8 +98,9 @@ class WorkerState:
     execution. Terminal records remain for the configured retention.
 
     The policy decides which attempts are accepted and which queued record
-    takes a freed slot. The default, BoundedFifo(queue_capacity), is the
-    original rule; queue_capacity is not used when a policy is given.
+    takes a freed slot. queue_capacity only builds the default policy,
+    BoundedFifo(queue_capacity), which is the original rule. A given policy
+    carries its own queue_capacity.
 
     Invariants, all under the lock:
     - At most `slots` records hold a slot, kept in reservation order. A slot
@@ -107,6 +109,8 @@ class WorkerState:
       slot is always refilled from the queue before admission can see it.
     - Every active record is in exactly one of the slots or the queue.
       Terminal records are in neither and have expires_ns set.
+    - Every policy rejects once the queue holds its queue_capacity records,
+      so at most slots + queue_capacity records are active.
     """
 
     def __init__(

@@ -3,6 +3,10 @@
 A policy answers two questions: whether to accept a new attempt, and which
 queued record takes a freed slot. WorkerState calls it while holding the state
 lock, so a policy only computes. It does no I/O and never waits.
+
+Every policy has a queue_capacity and rejects with OVERLOADED once that many
+records wait, so the number of active records never exceeds slots plus
+queue_capacity. The server sizes its RPC limits from the same value.
 """
 
 from dataclasses import dataclass
@@ -39,7 +43,7 @@ class BoundedFifo:
 
     def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
         """Return the rejection reason for candidate, or None to accept it."""
-        if load.free_slot_count == 0 and len(load.queued) >= self.queue_capacity:
+        if _queue_full(load, self.queue_capacity):
             return "OVERLOADED"
         return None
 
@@ -49,16 +53,19 @@ class BoundedFifo:
 
 
 class WorkCapFifo:
-    """Bound the estimated work waiting in the queue instead of its length.
+    """Bound both the length of the queue and the estimated work waiting in it.
 
     Queued records run in acceptance order.
     """
 
-    def __init__(self, max_queued_work_ns: int):
+    def __init__(self, queue_capacity: int, max_queued_work_ns: int):
+        self.queue_capacity = queue_capacity
         self.max_queued_work_ns = max_queued_work_ns
 
     def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
-        """Return OVERLOADED when queueing candidate would exceed the work cap."""
+        """Return OVERLOADED when the queue is full or would exceed the work cap."""
+        if _queue_full(load, self.queue_capacity):
+            return "OVERLOADED"
         if load.free_slot_count > 0:
             return None
         queued_work_ns = sum(record.estimated_work_ns for record in load.queued)
@@ -89,7 +96,7 @@ class DeadlineAware:
         OVERLOADED means the queue is full. DEADLINE_INFEASIBLE means some
         planned record, queued or the candidate, would end after its deadline.
         """
-        if load.free_slot_count == 0 and len(load.queued) >= self.queue_capacity:
+        if _queue_full(load, self.queue_capacity):
             return "OVERLOADED"
         # A min-heap of the times at which each slot becomes free.
         slot_free_ns = [load.now_ns] * load.free_slot_count
@@ -116,6 +123,11 @@ class DeadlineAware:
 
 
 Policy = BoundedFifo | WorkCapFifo | DeadlineAware
+
+
+def _queue_full(load: Load, queue_capacity: int) -> bool:
+    # A new record would have to wait, and queue_capacity records already do.
+    return load.free_slot_count == 0 and len(load.queued) >= queue_capacity
 
 
 def _deadline_order(record: RecordEstimate) -> float:
