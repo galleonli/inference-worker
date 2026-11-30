@@ -66,6 +66,7 @@ class ComparePoliciesTests(unittest.TestCase):
                 "--latency-model", str(latency_model), "--assumed-output-tokens", "2",
                 "--configs", "passthrough", "fifo", "deadline-assumed",
                 "--record-capacity", "64", "--retention-seconds", "5", "--engine-label", "fake",
+                "--save-request-timings", "passthrough",
             ]
 
             subprocess.run(command, cwd=ROOT, check=True, capture_output=True, timeout=60)
@@ -73,6 +74,10 @@ class ComparePoliciesTests(unittest.TestCase):
             with output.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.DictReader(file))
             snapshots = sorted(path.name for path in Path(directory).glob("*.prom"))
+            timings_path = Path(directory) / "comparison-rate50-seed3-passthrough-requests.csv"
+            with timings_path.open(newline="") as file:
+                timings = list(csv.DictReader(file))
+            other_timings = list(Path(directory).glob("*-fifo-requests.csv"))
 
         configs = [row["config"] for row in rows]
         self.assertEqual(configs, ["passthrough", "fifo", "deadline-assumed"])
@@ -82,6 +87,9 @@ class ComparePoliciesTests(unittest.TestCase):
         self.assertEqual({row["engine_preemptions"] for row in rows}, {"0"})
         self.assertEqual({row["engine_max_waiting"] for row in rows}, {"0.0"})
         self.assertEqual({row["engine"] for row in rows}, {"fake"})
+        self.assertEqual(len(timings), 10)
+        self.assertEqual({timing["status"] for timing in timings}, {"success"})
+        self.assertEqual(other_timings, [])
         passthrough = rows[0]
         self.assertEqual((passthrough["slots"], passthrough["queue_capacity"]), ("10", "0"))
         self.assertEqual(passthrough["success"], "10")

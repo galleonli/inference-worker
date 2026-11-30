@@ -164,6 +164,11 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     if args.artifact == "llm-v1":
         engine_metrics.wait_until_idle(args.engine_url)
         engine_after = engine_metrics.fetch(args.engine_url)
+        if config in args.save_request_timings:
+            write_request_timings(
+                workload_path.with_name(f"{workload_path.stem}-{config}-requests.csv"),
+                report["results"],
+            )
         snapshot_stem = f"{workload_path.stem}-{config}-engine"
         workload_path.with_name(f"{snapshot_stem}-before.prom").write_text(engine_before)
         workload_path.with_name(f"{snapshot_stem}-after.prom").write_text(engine_after)
@@ -172,6 +177,15 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
         }
         row.update({f"engine_{key}": value for key, value in engine_summary.items()})
     return row
+
+
+def write_request_timings(path: Path, results: list[dict]) -> None:
+    """Write each request's status, TTFT, and TPOT, to set against the engine's histograms."""
+    fields = ["request_id", "status", "ttft_ns", "tpot_ns", "output_tokens"]
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(results)
 
 
 def summary_fields(artifact: str) -> list[str]:
@@ -226,6 +240,10 @@ def parse_arguments() -> argparse.Namespace:
     )
     engine.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     engine.add_argument("--latency-model", type=Path)
+    engine.add_argument(
+        "--save-request-timings", nargs="*", default=[], choices=list(CONFIG_POLICIES),
+        help="configurations whose per-request TTFT and TPOT are saved next to the workload",
+    )
     engine.add_argument("--assumed-output-tokens", type=int, help="for deadline-assumed")
     args = parser.parse_args()
     if args.duration_s <= 0 or min(args.rates) <= 0:
