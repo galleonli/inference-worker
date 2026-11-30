@@ -1,10 +1,21 @@
-"""The llm-v1 artifact: latency estimates for requests served by an LLM engine."""
+"""The llm-v1 artifact: requests served by an LLM engine, and their estimates.
 
+An llm-v1 payload is the JSON object {"prompt_tokens": int, "output_tokens": int}.
+The engine receives exactly prompt_tokens prompt tokens and generates exactly
+output_tokens tokens.
+"""
+
+from collections.abc import Callable
 from dataclasses import dataclass
 import json
 from pathlib import Path
 
+from .state import Attempt, ExecutionLimits
 
+
+LLM_ARTIFACT_ID = "llm-v1"
+# Longer than the context window of any model this worker targets.
+MAX_TOKENS = 131_072
 LATENCY_MODEL_FIELDS = ("prefill_ns_per_prompt_token", "prefill_base_ns", "ns_per_output_token")
 
 
@@ -44,3 +55,41 @@ class LatencyModel:
         # The first output token comes from prefill; each of the rest is one decode step.
         decode_ns = round(self.ns_per_output_token * (output_tokens - 1))
         return self.first_token_ns(prompt_tokens) + decode_ns
+
+
+@dataclass(frozen=True)
+class LlmRequest:
+    prompt_tokens: int
+    output_tokens: int
+
+
+def decode_request(payload: bytes) -> LlmRequest:
+    """Parse an llm-v1 payload. Raises ValueError if it is malformed."""
+    data = json.loads(payload)
+    if not isinstance(data, dict) or set(data) != {"prompt_tokens", "output_tokens"}:
+        raise ValueError("expected exactly prompt_tokens and output_tokens")
+    for name, value in data.items():
+        if type(value) is not int or not 1 <= value <= MAX_TOKENS:
+            raise ValueError(f"{name} must be an integer between 1 and {MAX_TOKENS}")
+    return LlmRequest(data["prompt_tokens"], data["output_tokens"])
+
+
+@dataclass(frozen=True)
+class LlmArtifact:
+    """How a worker serves llm-v1: estimates from a latency model, execution by an engine."""
+    latency_model: LatencyModel
+    # Runs one attempt and returns its result; it stops early at the limits.
+    execute: Callable[[Attempt, ExecutionLimits], bytes]
+    # When set, the slot estimate uses this output length instead of the request's,
+    # as a worker that cannot know the output length in advance would.
+    assumed_output_tokens: int | None = None
+
+    def estimate_ns(self, request: LlmRequest) -> tuple[int, int]:
+        """Return the estimated slot time and time to the first token."""
+        output_tokens = request.output_tokens
+        if self.assumed_output_tokens is not None:
+            output_tokens = self.assumed_output_tokens
+        return (
+            self.latency_model.slot_ns(request.prompt_tokens, output_tokens),
+            self.latency_model.first_token_ns(request.prompt_tokens),
+        )

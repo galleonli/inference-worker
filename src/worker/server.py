@@ -1,4 +1,4 @@
-"""gRPC adapter for the synthetic Worker."""
+"""gRPC adapter for the Worker: the synthetic artifact, and llm-v1 when configured."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +13,7 @@ import grpc
 from .executor import execute_synthetic, run_worker
 from .generated import worker_pb2 as pb
 from .generated import worker_pb2_grpc as rpc
+from .llm import LLM_ARTIFACT_ID, LlmArtifact, decode_request
 from .policy import BoundedFifo, DeadlineAware, WorkCapFifo
 from .state import AdmissionRejected, Attempt, WorkerClosed, WorkerState
 
@@ -21,6 +22,7 @@ ARTIFACT_ID = "synthetic-v1"
 CONFIG_ID = "synthetic-c1"
 PROFILE_ID = "synthetic-v1-work-ns"
 PROFILE_BUNDLE_ID = "synthetic-v1-profiles"
+LLM_PROFILE_ID = "llm-v1-latency-model"
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_WORK_NS = 5_000_000_000
 MAX_BUDGET_NS = 60_000_000_000
@@ -52,11 +54,16 @@ def decode_work(payload: bytes) -> int:
 class WorkerService(rpc.WorkerServiceServicer):
     def __init__(
         self, state: WorkerState, worker_id: str, worker_session: int,
-        execute_streams: int,
+        execute_streams: int, llm: LlmArtifact | None = None,
     ):
         self.state = state
         self.worker_id = worker_id
         self.worker_session = worker_session
+        self._llm = llm
+        # The artifacts this worker serves, each with the profile its estimates come from.
+        self._profile_ids = {ARTIFACT_ID: PROFILE_ID}
+        if llm is not None:
+            self._profile_ids[LLM_ARTIFACT_ID] = LLM_PROFILE_ID
         # Keep RPC threads available for snapshots while Execute streams wait.
         self._execute_slots = BoundedSemaphore(execute_streams)
 
@@ -100,7 +107,7 @@ class WorkerService(rpc.WorkerServiceServicer):
             identity.artifact_id,
         )):
             reason = pb.INVALID_INPUT
-        elif identity.artifact_id != ARTIFACT_ID:
+        elif identity.artifact_id not in self._profile_ids:
             reason = pb.ARTIFACT_UNAVAILABLE
         elif request.remaining_budget_ns <= 0:
             reason = pb.DEADLINE_EXHAUSTED
@@ -113,10 +120,10 @@ class WorkerService(rpc.WorkerServiceServicer):
         ):
             reason = pb.INVALID_INPUT
 
-        work = 0
+        work_ns, first_token_ns = 0, None
         if reason is None:
             try:
-                work = decode_work(request.payload)
+                work_ns, first_token_ns = self._estimate_ns(identity.artifact_id, request.payload)
             except (ValueError, UnicodeDecodeError, RecursionError):
                 reason = pb.INVALID_INPUT
         if reason is not None:
@@ -126,8 +133,17 @@ class WorkerService(rpc.WorkerServiceServicer):
         deadline_ns = received_ns + request.remaining_budget_ns
         now_ns = monotonic_ns()
         remaining = context.time_remaining()
+        rpc_deadline_ns = None
         if remaining is not None:
-            deadline_ns = min(deadline_ns, now_ns + max(0, int(remaining * 1_000_000_000)))
+            rpc_deadline_ns = now_ns + max(0, int(remaining * 1_000_000_000))
+            deadline_ns = min(deadline_ns, rpc_deadline_ns)
+        # The deadline is when the attempt's first output is due. A synthetic
+        # attempt's only output is its result. An llm-v1 attempt streams: the
+        # executor stops it if the first token is late, and only the RPC's own
+        # timeout bounds how long the rest may take.
+        result_deadline_ns = deadline_ns
+        if identity.artifact_id == LLM_ARTIFACT_ID:
+            result_deadline_ns = rpc_deadline_ns
         ended, owns_attempt = Event(), Event()
 
         def on_rpc_end():
@@ -139,7 +155,7 @@ class WorkerService(rpc.WorkerServiceServicer):
             ended.set()
         attempt = Attempt(
             identity.request_id, identity.attempt_id, identity.gateway_session,
-            identity.artifact_id, request.payload, work,
+            identity.artifact_id, request.payload, work_ns, first_token_ns,
         )
         try:
             admission = self.state.admit_with_status(
@@ -170,25 +186,38 @@ class WorkerService(rpc.WorkerServiceServicer):
                 admission_seq=receipt.admission_seq,
                 estimated_work_ns=receipt.estimated_work_ns,
                 execution_config_id=CONFIG_ID,
-                profile_id=PROFILE_ID,
+                profile_id=self._profile_ids[identity.artifact_id],
             ),
         ))
         if admission.duplicate:
             if admission.outcome is not None:
-                if monotonic_ns() >= deadline_ns:
+                if _passed(result_deadline_ns):
                     context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "attempt deadline exceeded")
                 yield self._outcome(request, admission.outcome)
             return
 
-        timeout = max(0, (deadline_ns - monotonic_ns()) / 1_000_000_000)
+        timeout = None
+        if result_deadline_ns is not None:
+            timeout = max(0, (result_deadline_ns - monotonic_ns()) / 1_000_000_000)
         outcome = self.state.wait_outcome(identity.attempt_id, timeout, admission_seq=receipt.admission_seq)
         if ended.is_set() or not context.is_active():
             self.state.cancel(identity.attempt_id, admission_seq=receipt.admission_seq)
             return
-        if outcome is None or monotonic_ns() >= deadline_ns:
+        # No outcome means the wait reached the deadline, or the attempt
+        # expired before it could start.
+        if outcome is None or _passed(result_deadline_ns):
             self.state.cancel(identity.attempt_id, admission_seq=receipt.admission_seq)
             context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "attempt deadline exceeded")
         yield self._outcome(request, outcome)
+
+    def _estimate_ns(self, artifact_id: str, payload: bytes) -> tuple[int, int | None]:
+        """Return the estimated slot time and time to the first output of a payload.
+
+        Raises ValueError if the payload is malformed.
+        """
+        if artifact_id == LLM_ARTIFACT_ID:
+            return self._llm.estimate_ns(decode_request(payload))
+        return decode_work(payload), None
 
     def GetWorkerState(self, request, context):
         if request.worker_id != self.worker_id:
@@ -210,17 +239,22 @@ class WorkerService(rpc.WorkerServiceServicer):
             running_count=snapshot.running_count,
             execution_config_id=CONFIG_ID,
             profile_bundle_id=PROFILE_BUNDLE_ID,
-            artifacts=[pb.ArtifactStatus(
-                artifact_id=ARTIFACT_ID, ready=True, profile_id=PROFILE_ID,
-            )],
+            artifacts=[
+                pb.ArtifactStatus(artifact_id=artifact_id, ready=True, profile_id=profile_id)
+                for artifact_id, profile_id in self._profile_ids.items()
+            ],
         )
+
+
+def _passed(deadline_ns: int | None) -> bool:
+    return deadline_ns is not None and monotonic_ns() >= deadline_ns
 
 
 class WorkerServer:
     def __init__(
         self, address="127.0.0.1:50051", worker_id="worker-1", worker_session=1,
         queue_capacity=4, record_capacity=1024, execute=execute_synthetic,
-        *, retention_ns=60_000_000_000, slots=1, policy=None,
+        *, retention_ns=60_000_000_000, slots=1, policy=None, llm: LlmArtifact | None = None,
     ):
         if not valid_id(worker_id) or not 0 < worker_session < 2**64:
             raise ValueError("invalid worker identity")
@@ -241,19 +275,27 @@ class WorkerServer:
             self._pool, maximum_concurrent_rpcs=rpc_threads,
             options=[("grpc.max_receive_message_length", 128 * 1024)],
         )
-        service = WorkerService(self.state, worker_id, worker_session, execute_streams)
+        service = WorkerService(self.state, worker_id, worker_session, execute_streams, llm)
         rpc.add_WorkerServiceServicer_to_server(service, self._server)
         self.port = self._server.add_insecure_port(address)
         if self.port == 0:
             raise RuntimeError(f"cannot bind {address}")
+        self._execute_synthetic = execute
+        self._llm = llm
         # One executor thread per slot, each running the same claim-execute loop.
         self._threads = [
             Thread(
-                target=run_worker, args=(self.state, execute),
+                target=run_worker, args=(self.state, self._execute),
                 name=f"worker-executor-{index}",
             )
             for index in range(slots)
         ]
+
+    def _execute(self, attempt: Attempt) -> bytes:
+        if attempt.artifact_id == LLM_ARTIFACT_ID:
+            limits = self.state.execution_limits(attempt.attempt_id)
+            return self._llm.execute(attempt, limits)
+        return self._execute_synthetic(attempt)
 
     def start(self):
         for thread in self._threads:

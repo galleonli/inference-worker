@@ -33,6 +33,31 @@ record is terminal: it leaves the slots and the queue and is kept until
 `expires_ns`, the later of the retention interval and its own deadline, so a
 duplicate request can still read its receipt and outcome.
 
+## Deadlines and the llm-v1 artifact
+
+An attempt's deadline is when its first output is due. It is the request's
+`remaining_budget_ns` from arrival, cut short by the RPC's own timeout.
+
+- A `synthetic-v1` attempt's only output is its result, so the RPC handler
+  waits for the outcome until the deadline and answers `DEADLINE_EXCEEDED`
+  after it.
+- An `llm-v1` attempt streams tokens from an engine, and its deadline is the
+  first-token deadline. The engine executor reads the attempt's
+  `ExecutionLimits` (deadline and cancel event) from `execution_limits()` and
+  closes the engine connection if no token has arrived by the deadline or
+  once the RPC ends. After the first token only the RPC's own timeout bounds
+  the attempt, so the handler waits for the outcome until that timeout.
+
+In both cases a record whose deadline passes before `start()` is cancelled
+without running, and a stopped engine stream ends as a failed outcome, which
+frees the slot through `finish()`.
+
+An `llm-v1` payload is `{"prompt_tokens": int, "output_tokens": int}`. The
+worker turns it into two estimates with a `LatencyModel`: the time to the first
+token, `a * prompt_tokens + b`, and the time the attempt holds its slot, which
+adds `c * (output_tokens - 1)`. With `assumed_output_tokens` set, the slot
+estimate uses that fixed length instead of the request's.
+
 ## Invariants
 
 - At most `slots` records hold a slot. The slot list keeps them in

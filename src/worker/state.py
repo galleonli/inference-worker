@@ -17,6 +17,16 @@ class Attempt:
     artifact_id: str
     payload: bytes
     estimated_work_ns: int
+    # Estimated time from start to the first output. None means the output
+    # appears only when execution ends, so it equals estimated_work_ns.
+    estimated_first_token_ns: int | None = None
+
+
+@dataclass(frozen=True)
+class ExecutionLimits:
+    """When a started attempt should stop early: at its deadline, or once cancel_event is set."""
+    deadline_ns: int | None
+    cancel_event: Event | None
 
 
 @dataclass(frozen=True)
@@ -294,6 +304,12 @@ class WorkerState:
             self._state_seq += 1
             self._ready.notify()
             return True
+
+    def execution_limits(self, attempt_id: str) -> ExecutionLimits:
+        """Return the deadline and cancel event an admitted attempt was given."""
+        with self._lock:
+            record = self._attempts[attempt_id]
+            return ExecutionLimits(record.deadline_ns, record.cancel_event)
 
     def outcome(self, attempt_id: str) -> ExecutionOutcome | None:
         with self._lock:
