@@ -1,4 +1,4 @@
-"""Admission and snapshots for a single-slot worker."""
+"""Admission and snapshots for a worker with a fixed number of execution slots."""
 
 from collections import deque
 from dataclasses import dataclass, field
@@ -79,15 +79,25 @@ class WorkerClosed(RuntimeError):
 
 
 class WorkerState:
-    """One execution slot with a bounded waiting queue.
+    """A fixed number of execution slots with a bounded waiting queue.
 
-    Inputs are validated by the caller. Admission reserves the slot; start()
-    claims it for execution. Terminal records remain for the configured retention.
+    Inputs are validated by the caller. Admission reserves a free slot or
+    queues the record; start() claims the earliest reserved record for
+    execution. Terminal records remain for the configured retention.
+
+    Invariants, all under the lock:
+    - At most `slots` records hold a slot, kept in reservation order. A slot
+      record is reserved until start() sets started_ns, then started.
+    - A record waits in the queue only while every slot is held, so a freed
+      slot is always refilled from the queue before admission can see it.
+    - Every active record is in exactly one of the slots or the queue.
+      Terminal records are in neither and have expires_ns set.
     """
 
     def __init__(
         self, worker_id: str, worker_session: int, queue_capacity: int,
-        *, record_capacity: int = 1024, retention_ns: int = 60_000_000_000,
+        *, slots: int = 1, record_capacity: int = 1024,
+        retention_ns: int = 60_000_000_000,
     ):
         if queue_capacity < 0:
             raise ValueError("queue_capacity must be nonnegative")
@@ -101,7 +111,8 @@ class WorkerState:
         self._record_capacity = record_capacity
         self._retention_ns = retention_ns
         self._state_seq = 0
-        self._running: _Record | None = None
+        self._slot_count = slots
+        self._slots: list[_Record] = []
         self._queue: deque[_Record] = deque()
         self._attempts: dict[str, _Record] = {}
         self._lock = Lock()
@@ -144,7 +155,10 @@ class WorkerState:
                 raise AdmissionRejected("DEADLINE_EXHAUSTED")
             if attempt.estimated_work_ns < 0:
                 raise ValueError("estimated_work_ns must be nonnegative")
-            if self._running is not None and len(self._queue) >= self._queue_capacity:
+            if (
+                len(self._slots) == self._slot_count
+                and len(self._queue) >= self._queue_capacity
+            ):
                 raise AdmissionRejected("OVERLOADED")
             if len(self._attempts) >= self._record_capacity:
                 raise AdmissionRejected("METADATA_CAPACITY")
@@ -159,8 +173,8 @@ class WorkerState:
             record = _Record(
                 attempt, receipt, deadline_ns=deadline_ns, cancel_event=cancel_event,
             )
-            if self._running is None:
-                self._running = record
+            if len(self._slots) < self._slot_count:
+                self._slots.append(record)
             else:
                 self._queue.append(record)
             self._attempts[attempt.attempt_id] = record
@@ -168,11 +182,16 @@ class WorkerState:
             return AdmissionResult(receipt, False)
 
     def start(self, block: bool = False) -> Attempt | None:
-        """Claim the reserved task once. Caller executes it outside the lock."""
+        """Claim the earliest reserved task once. Caller executes it outside the lock.
+
+        Returns None when nothing is reserved and block is False, or when the
+        state is closed and no queued record is left to reach a slot.
+        """
         with self._lock:
             while True:
-                record = self._running
-                if record is not None and record.started_ns is None:
+                reserved = [record for record in self._slots if record.started_ns is None]
+                if reserved:
+                    record = reserved[0]
                     now_ns = monotonic_ns()
                     if (
                         (record.deadline_ns is not None and now_ns >= record.deadline_ns)
@@ -182,12 +201,14 @@ class WorkerState:
                         self._retain(record, now_ns)
                         record.response_ready.set()
                         self._state_seq += 1
-                        self._running = self._queue.popleft() if self._queue else None
+                        self._release_slot(record)
                         continue
                     record.started_ns = now_ns
                     self._state_seq += 1
                     return record.attempt
-                if self._closed and record is None:
+                # Nothing is reserved, so only a queued record could still be
+                # claimed, once a started one finishes and frees its slot.
+                if self._closed and not self._queue:
                     return None
                 if not block:
                     return None
@@ -206,7 +227,7 @@ class WorkerState:
                 if (output, error) != (record.outcome.output, record.outcome.error):
                     raise ValueError("conflicting completion")
                 return record.outcome
-            if record is not self._running or record.started_ns is None:
+            if record not in self._slots or record.started_ns is None:
                 raise ValueError("attempt is not running")
             now_ns = monotonic_ns()
             self._state_seq += 1
@@ -218,8 +239,7 @@ class WorkerState:
                 execution_duration_ns=now_ns - record.started_ns,
             )
             self._retain(record, now_ns)
-            # Reserve the queue head before a new admission can take the slot.
-            self._running = self._queue.popleft() if self._queue else None
+            self._release_slot(record)
             record.response_ready.set()
             self._ready.notify()
             return record.outcome
@@ -238,8 +258,8 @@ class WorkerState:
                 return True
             if record.started_ns is not None:
                 return False
-            if record is self._running:
-                self._running = self._queue.popleft() if self._queue else None
+            if record in self._slots:
+                self._release_slot(record)
             else:
                 self._queue.remove(record)
             record.cancelled = True
@@ -265,6 +285,12 @@ class WorkerState:
         with self._lock:
             return record.outcome
 
+    def _release_slot(self, record: _Record) -> None:
+        # Reserve the queue head before a new admission can take the slot.
+        self._slots.remove(record)
+        if self._queue:
+            self._slots.append(self._queue.popleft())
+
     def _retain(self, record: _Record, now_ns: int) -> None:
         # Keep the original RPC's result available through its deadline.
         record.expires_ns = max(now_ns + self._retention_ns, record.deadline_ns or 0)
@@ -284,16 +310,16 @@ class WorkerState:
             # Each sample gets a new sequence, even if the queue is unchanged.
             self._state_seq += 1
             running_work = 0
-            if self._running is not None:
-                running_work = self._running.attempt.estimated_work_ns
-                if self._running.started_ns is not None:
-                    elapsed = now_ns - self._running.started_ns
-                    running_work = max(0, running_work - elapsed)
+            for record in self._slots:
+                work = record.attempt.estimated_work_ns
+                if record.started_ns is not None:
+                    work = max(0, work - (now_ns - record.started_ns))
+                running_work += work
             return Snapshot(
                 worker_id=self._worker_id,
                 worker_session=self._worker_session,
                 state_seq=self._state_seq,
-                running_count=int(self._running is not None),
+                running_count=len(self._slots),
                 queued_count=len(self._queue),
                 queued_work_ns=sum(r.attempt.estimated_work_ns for r in self._queue),
                 remaining_running_work_ns=running_work,

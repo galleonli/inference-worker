@@ -44,12 +44,15 @@ def decode_work(payload: bytes) -> int:
 
 
 class WorkerService(rpc.WorkerServiceServicer):
-    def __init__(self, state: WorkerState, worker_id: str, worker_session: int):
+    def __init__(
+        self, state: WorkerState, worker_id: str, worker_session: int,
+        execute_streams: int,
+    ):
         self.state = state
         self.worker_id = worker_id
         self.worker_session = worker_session
         # Keep RPC threads available for snapshots while Execute streams wait.
-        self._execute_slots = BoundedSemaphore(8)
+        self._execute_slots = BoundedSemaphore(execute_streams)
 
     def _event(self, request, **body):
         return pb.ExecuteEvent(
@@ -211,37 +214,51 @@ class WorkerServer:
     def __init__(
         self, address="127.0.0.1:50051", worker_id="worker-1", worker_session=1,
         queue_capacity=4, record_capacity=1024, execute=execute_synthetic,
-        *, retention_ns=60_000_000_000,
+        *, retention_ns=60_000_000_000, slots=1,
     ):
         if not valid_id(worker_id) or not 0 < worker_session < 2**64:
             raise ValueError("invalid worker identity")
         self.state = WorkerState(
-            worker_id, worker_session, queue_capacity, record_capacity=record_capacity,
-            retention_ns=retention_ns,
+            worker_id, worker_session, queue_capacity, slots=slots,
+            record_capacity=record_capacity, retention_ns=retention_ns,
         )
-        self._pool = ThreadPoolExecutor(max_workers=16)
+        # Every admitted attempt holds its Execute stream until it ends. Three
+        # more streams let duplicates and rejections get answers while the worker
+        # is full. The limits never drop below those of the original single slot.
+        execute_streams = max(8, slots + queue_capacity + 3)
+        # Eight threads beyond the streams keep snapshots served while every stream waits.
+        rpc_threads = execute_streams + 8
+        self._pool = ThreadPoolExecutor(max_workers=rpc_threads)
         self._server = grpc.server(
-            self._pool, maximum_concurrent_rpcs=16,
+            self._pool, maximum_concurrent_rpcs=rpc_threads,
             options=[("grpc.max_receive_message_length", 128 * 1024)],
         )
-        rpc.add_WorkerServiceServicer_to_server(
-            WorkerService(self.state, worker_id, worker_session), self._server,
-        )
+        service = WorkerService(self.state, worker_id, worker_session, execute_streams)
+        rpc.add_WorkerServiceServicer_to_server(service, self._server)
         self.port = self._server.add_insecure_port(address)
         if self.port == 0:
             raise RuntimeError(f"cannot bind {address}")
-        self._thread = Thread(target=run_worker, args=(self.state, execute), name="worker-executor")
+        # One executor thread per slot, each running the same claim-execute loop.
+        self._threads = [
+            Thread(
+                target=run_worker, args=(self.state, execute),
+                name=f"worker-executor-{index}",
+            )
+            for index in range(slots)
+        ]
 
     def start(self):
-        self._thread.start()
+        for thread in self._threads:
+            thread.start()
         self._server.start()
 
     def stop(self):
         self.state.close()
         self._server.stop(0).wait()
-        self._thread.join(timeout=6)
+        for thread in self._threads:
+            thread.join(timeout=6)
         self._pool.shutdown(wait=True)
-        if self._thread.is_alive():
+        if any(thread.is_alive() for thread in self._threads):
             raise TimeoutError("executor did not stop; release any test barriers")
 
 
@@ -253,12 +270,15 @@ def main():
     parser.add_argument("--queue-capacity", type=int, default=4)
     parser.add_argument("--record-capacity", type=int, default=1024)
     parser.add_argument("--retention-seconds", type=int, default=60)
+    parser.add_argument("--slots", type=int, default=1)
     args = parser.parse_args()
     if args.retention_seconds <= 0:
         parser.error("--retention-seconds must be positive")
+    if args.slots <= 0:
+        parser.error("--slots must be positive")
     server = WorkerServer(
         args.address, args.worker_id, args.session, args.queue_capacity, args.record_capacity,
-        retention_ns=args.retention_seconds * 1_000_000_000,
+        retention_ns=args.retention_seconds * 1_000_000_000, slots=args.slots,
     )
     stopped = Event()
     signal.signal(signal.SIGINT, lambda *_: stopped.set())
