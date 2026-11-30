@@ -108,7 +108,14 @@ def llm_timing(request, outcome, received_ns):
         measured = LlmResult.decode(outcome.output)
     except (ValueError, RecursionError):
         return {"status": "invalid_response", "reason": "invalid llm result"}
-    started_ns = received_ns - outcome.execution_duration_ns
+    return token_timing(request, received_ns - outcome.execution_duration_ns, measured)
+
+
+def token_timing(request, started_ns, measured):
+    """Return the TTFT and TPOT of measured, an LlmResult whose execution began at started_ns.
+
+    started_ns is on the replay clock, which counts from the schedule's origin.
+    """
     # With one output token there is no gap between tokens to measure.
     tpot_ns = None
     if measured.output_tokens > 1:

@@ -76,6 +76,7 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `bench/synthetic/replay.py` | Replays a schedule against one worker and records per-request results and periodic snapshots. |
 | `bench/trace/burstgpt.py` | Builds a schedule from one window of a BurstGPT trace, rescaled to a target rate. |
 | `bench/synthetic/compare_policies.py` | Replays the same schedules under each policy and writes a CSV summary. |
+| `bench/synthetic/overhead.py` | Replays one llm-v1 schedule straight to the engine and through a passthrough worker, and compares TTFT and TPOT. |
 | `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
 | `docs/design.md` | Record lifecycle, invariants, sequence numbers, and policy rules. |
 | `tests/worker/`, `tests/bench/` | Unit tests and tests over real localhost gRPC connections. |
@@ -235,6 +236,16 @@ successful requests, which all got their first token by the deadline, so they
 are cut off at `--ttft-slo-ms` and cannot show how late the other requests
 would have been. The main metric is therefore `slo_goodput_per_second`, read
 together with the status counts.
+
+To see what the worker itself adds, `overhead.py` replays one low-rate
+`llm-v1` schedule twice against the same engine, first straight through the
+engine executor and then through a passthrough worker, and reports both runs'
+TTFT and TPOT percentiles and the worker run minus the direct run:
+
+```sh
+.venv/bin/python -m bench.synthetic.overhead --workload /tmp/llm-rate0.5.json \
+  --output /tmp/overhead.json --engine-url http://127.0.0.1:8000 --latency-model latency.json
+```
 
 ## Status
 

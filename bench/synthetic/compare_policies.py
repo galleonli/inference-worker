@@ -135,6 +135,7 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     finally:
         worker.terminate()
         worker.wait(timeout=10)
+        worker.stdout.close()
     summary = report["summary"]
     return {
         "config": config,
