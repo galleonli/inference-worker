@@ -225,6 +225,17 @@ length. `passthrough` is the baseline without worker-side queueing: the worker
 gets one slot per request in the schedule and no queue, so every request goes
 to the engine the moment it arrives and all waiting happens inside the engine.
 
+Every configuration, `passthrough` included, gives up on a request whose first
+token has not arrived by its deadline: the worker closes the engine connection
+and the engine aborts the request. This has two consequences. First, the
+passthrough baseline sheds load too: a request still waiting in the engine at
+its deadline stops taking engine capacity, so the baseline is not an engine
+whose queue grows without limit. Second, the TTFT percentiles cover only
+successful requests, which all got their first token by the deadline, so they
+are cut off at `--ttft-slo-ms` and cannot show how late the other requests
+would have been. The main metric is therefore `slo_goodput_per_second`, read
+together with the status counts.
+
 ## Status
 
 The worker runs the synthetic executor with a configurable number of
