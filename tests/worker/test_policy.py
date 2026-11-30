@@ -16,7 +16,7 @@ from src.worker.server import WorkerServer
 from src.worker.state import AdmissionRejected, Attempt, WorkerState
 
 
-def make_attempt(attempt_id, work_ns=10):
+def make_attempt(attempt_id, work_ns=10, first_token_ns=None):
     return Attempt(
         request_id=f"request-{attempt_id}",
         attempt_id=attempt_id,
@@ -24,6 +24,7 @@ def make_attempt(attempt_id, work_ns=10):
         artifact_id="v1",
         payload=attempt_id.encode(),
         estimated_work_ns=work_ns,
+        estimated_first_token_ns=first_token_ns,
     )
 
 
@@ -188,6 +189,50 @@ class DeadlineAwareTests(unittest.TestCase):
             order = run_order(state, ["running", "tie-1", "tie-2", "late", "none"])
 
         self.assertEqual(order, ["running", "tie-1", "tie-2", "late", "none"])
+
+
+class FirstTokenDeadlineTests(unittest.TestCase):
+    def test_first_token_by_the_deadline_is_enough(self):
+        policy = DeadlineAware(queue_capacity=4)
+
+        # Planned: the candidate starts at 10 and its first token comes at 15;
+        # its work runs to 110, past the deadline, which does not matter.
+        reason = policy.rejection(
+            full_load(slot_remaining_work_ns=(10,)),
+            RecordEstimate(100, 20, estimated_first_token_ns=5),
+        )
+
+        self.assertIsNone(reason)
+
+    def test_slot_stays_held_for_the_whole_work_of_earlier_records(self):
+        policy = DeadlineAware(queue_capacity=4)
+        load = full_load(
+            RecordEstimate(100, 20, estimated_first_token_ns=5), slot_remaining_work_ns=(10,),
+        )
+
+        # The queued record runs 10..110, so the candidate's first token comes at 120.
+        reason = policy.rejection(load, RecordEstimate(10, 50, estimated_first_token_ns=10))
+
+        self.assertEqual(reason, "DEADLINE_INFEASIBLE")
+
+    def test_without_a_first_token_estimate_the_whole_work_must_fit(self):
+        policy = DeadlineAware(queue_capacity=4)
+
+        reason = policy.rejection(full_load(slot_remaining_work_ns=(10,)), RecordEstimate(100, 20))
+
+        self.assertEqual(reason, "DEADLINE_INFEASIBLE")
+
+    def test_state_passes_the_first_token_estimate_to_the_policy(self):
+        state = WorkerState("worker-1", 1, 0, policy=DeadlineAware(queue_capacity=4))
+        with patch("src.worker.state.monotonic_ns", return_value=0):
+            state.admit(make_attempt("running", work_ns=100), 1)
+
+            result = state.admit_with_status(
+                make_attempt("streaming", work_ns=1_000, first_token_ns=10), 1, deadline_ns=150,
+            )
+
+        self.assertFalse(result.duplicate)
+        self.assertEqual(state.snapshot().queued_count, 1)
 
 
 class ActiveBoundTests(unittest.TestCase):

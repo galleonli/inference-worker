@@ -81,6 +81,12 @@ class _Record:
     response_ready: Event = field(default_factory=Event)
 
 
+def _estimate(attempt: Attempt, deadline_ns: int | None) -> RecordEstimate:
+    return RecordEstimate(
+        attempt.estimated_work_ns, deadline_ns, attempt.estimated_first_token_ns,
+    )
+
+
 def _remaining_work_ns(record: _Record, now_ns: int) -> int:
     # A reserved record has its full estimate left. A started one can reach
     # zero while it still runs, because the estimate may be too short.
@@ -192,9 +198,7 @@ class WorkerState:
                 ],
                 queued=self._queued_estimates(),
             )
-            reason = self._policy.rejection(
-                load, RecordEstimate(attempt.estimated_work_ns, deadline_ns),
-            )
+            reason = self._policy.rejection(load, _estimate(attempt, deadline_ns))
             if reason is not None:
                 raise AdmissionRejected(reason)
             if len(self._attempts) >= self._record_capacity:
@@ -337,10 +341,7 @@ class WorkerState:
             del self._queue[index]
 
     def _queued_estimates(self) -> list[RecordEstimate]:
-        return [
-            RecordEstimate(record.attempt.estimated_work_ns, record.deadline_ns)
-            for record in self._queue
-        ]
+        return [_estimate(record.attempt, record.deadline_ns) for record in self._queue]
 
     def _retain(self, record: _Record, now_ns: int) -> None:
         # Keep the original RPC's result available through its deadline.

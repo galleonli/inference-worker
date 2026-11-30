@@ -16,9 +16,21 @@ import math
 
 @dataclass(frozen=True)
 class RecordEstimate:
-    """Estimated work and absolute deadline of one record. None means no deadline."""
+    """Estimated work and absolute deadline of one record. None means no deadline.
+
+    The deadline is when the record's first output is due, which comes
+    estimated_first_token_ns after it starts. None there means the output
+    appears only at the end, after estimated_work_ns.
+    """
     estimated_work_ns: int
     deadline_ns: int | None
+    estimated_first_token_ns: int | None = None
+
+    def first_output_after_ns(self) -> int:
+        """Return the estimated time from start to the first output."""
+        if self.estimated_first_token_ns is None:
+            return self.estimated_work_ns
+        return self.estimated_first_token_ns
 
 
 @dataclass(frozen=True)
@@ -82,8 +94,9 @@ class DeadlineAware:
     """Accept only if every queued record and the candidate can meet its deadline.
 
     The check plans earliest-deadline-first execution from the current load,
-    using estimated work, and requires each planned record to end no later
-    than its deadline. Freed slots go to the queued record with the earliest
+    using estimates, and requires each planned record's first output to come
+    no later than its deadline. Each record still holds its slot for its whole
+    estimated work. Freed slots go to the queued record with the earliest
     deadline, which is the order the plan assumed.
     """
 
@@ -94,7 +107,8 @@ class DeadlineAware:
         """Return the rejection reason for candidate, or None to accept it.
 
         OVERLOADED means the queue is full. DEADLINE_INFEASIBLE means some
-        planned record, queued or the candidate, would end after its deadline.
+        planned record, queued or the candidate, would produce its first
+        output after its deadline.
         """
         if _queue_full(load, self.queue_capacity):
             return "OVERLOADED"
@@ -106,10 +120,11 @@ class DeadlineAware:
         # candidate, accepted last, follows the queued records it ties with.
         planned = sorted(load.queued + [candidate], key=_deadline_order)
         for record in planned:
-            end_ns = slot_free_ns[0] + record.estimated_work_ns
-            if record.deadline_ns is not None and end_ns > record.deadline_ns:
+            start_ns = slot_free_ns[0]
+            first_output_ns = start_ns + record.first_output_after_ns()
+            if record.deadline_ns is not None and first_output_ns > record.deadline_ns:
                 return "DEADLINE_INFEASIBLE"
-            heapq.heapreplace(slot_free_ns, end_ns)
+            heapq.heapreplace(slot_free_ns, start_ns + record.estimated_work_ns)
         return None
 
     def next_index(self, queued: list[RecordEstimate]) -> int:

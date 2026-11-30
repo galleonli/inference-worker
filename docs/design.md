@@ -136,12 +136,15 @@ arrival time `t`:
 2. Sort the queued records and the candidate by deadline, earliest first.
    Equal deadlines keep acceptance order, with the candidate last. A record
    without a deadline sorts after all others.
-3. Give each record in turn to the slot that becomes free first. It ends at
-   that slot's free time plus its estimated work, which becomes the slot's
-   new free time.
+3. Give each record in turn to the slot that becomes free first. It starts
+   at that slot's free time, produces its first output after its estimated
+   time to the first token, and holds the slot until its estimated work ends,
+   which becomes the slot's new free time.
 
-Accept only if every planned record with a deadline ends no later than it;
-otherwise reject with `DEADLINE_INFEASIBLE`. Freed slots go to the queued
+Accept only if every planned record with a deadline produces its first output
+no later than it; otherwise reject with `DEADLINE_INFEASIBLE`. A synthetic
+record has no separate first-token estimate, so its first output is its end
+and the rule is the original one: it must end by its deadline. Freed slots go to the queued
 record with the earliest deadline, ties to the oldest, which is the order
 the plan assumed. `DEADLINE_INFEASIBLE` is a prediction from estimates;
 `DEADLINE_EXHAUSTED` means the deadline had already passed when the request
