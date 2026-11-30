@@ -325,7 +325,9 @@ def main():
     parser.add_argument("--slots", type=int, default=1)
     parser.add_argument("--policy", choices=["fifo", "work-cap", "deadline"], default="fifo")
     parser.add_argument("--max-queued-work-ms", type=int, default=1000)
-    parser.add_argument("--engine-url", help="serve llm-v1 through the vllm serve process at this URL")
+    parser.add_argument(
+        "--engine-url", help="serve llm-v1 through the vllm serve process at this URL",
+    )
     parser.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     parser.add_argument("--latency-model", type=Path, help="JSON file; required with --engine-url")
     parser.add_argument(

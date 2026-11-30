@@ -174,19 +174,54 @@ committed. Then:
   --slots 1 --queue-capacity 4 --max-queued-work-ms 1000
 ```
 
-`burstgpt.py` keeps the arrival pattern of the chosen window and stretches it
-so the requests arrive at `--rate` per second on average. Each request's work
-is `prompt_tokens * ns_per_prompt_token + output_tokens * ns_per_output_token`,
-capped at the synthetic executor's 5 s limit. The two costs are placeholders
-until they are measured on a GPU, and both are written into the schedule.
+`burstgpt.py` keeps the arrival pattern of the chosen window and multiplies
+every timestamp by one factor, so the requests arrive at `--rate` per second on
+average and the bursts keep their shape. This is the RPS scaling of the
+BurstGPT paper (Wang et al., "BurstGPT: A Real-world Workload Dataset to
+Optimize LLM Serving Systems", [arXiv:2401.17644](https://arxiv.org/abs/2401.17644)).
+The trace's timestamps have one-second resolution, so after scaling many
+requests arrive at the same instant.
+
+With `--artifact synthetic-v1` (the default), each request's work is
+`prompt_tokens * ns_per_prompt_token + output_tokens * ns_per_output_token`,
+capped at the synthetic executor's 5 s limit. The two costs are placeholders,
+and both are written into the schedule.
+
+With `--artifact llm-v1`, the token counts go to a real engine. Each request's
+deadline is its first-token deadline, arrival plus `--ttft-slo-ms` (default
+2000), and `--timeout-ms` (default 300000) bounds the whole request. Requests
+with no output tokens get one, and prompts are shortened so prompt plus output
+fits `--max-model-len` (default 32768); the count of such requests is written
+into the schedule as `adjusted_token_count`.
 
 `compare_policies.py` writes one schedule per rate and seed next to the CSV,
-with the seed choosing the trace window, and replays it under each policy
-against a fresh worker process. Rows for the same rate and seed have the same
-`workload_sha256`. The `transport_error` and `timeout` columns count requests
-that got no admission answer or ran out of time; the script prints a warning
-for any row with transport errors, because those requests never reached the
-policy and the row cannot be compared.
+with the seed choosing the trace window, and replays it under each
+configuration in `--configs` against a fresh worker process. Rows for the same
+rate and seed have the same `workload_sha256`. One column per request status
+(`success`, `rejected`, `execution_failed`, `timeout`, `transport_error`, ...)
+adds up to `request_count`; the script prints a warning for any row with
+transport errors, because those requests never reached the policy and the row
+cannot be compared. `--record-capacity` and `--retention-seconds` are passed to
+each worker.
+
+For `llm-v1`, start `vllm serve` first and pass its address:
+
+```sh
+.venv/bin/python -m bench.synthetic.compare_policies --trace data/BurstGPT_1.csv \
+  --output /tmp/llm.csv --artifact llm-v1 --engine-url http://127.0.0.1:8000 \
+  --latency-model latency.json --slots 16 --queue-capacity 32 \
+  --configs fifo work-cap deadline deadline-assumed --assumed-output-tokens 200 \
+  --rates 2 4 --seeds 1 --duration-s 600 --record-capacity 8192
+```
+
+Each row then adds the TTFT (from the scheduled arrival to the first token)
+and TPOT (the mean gap between later tokens) percentiles, and
+`slo_goodput_per_second`: requests with TTFT at most `--ttft-slo-ms` and TPOT
+at most `--tpot-slo-ms` (default 50), divided by the measurement window. The
+client derives TTFT from the token times the worker reports, so it includes
+the time the result takes to reach the client. `deadline-assumed` runs
+DeadlineAware with `--assumed-output-tokens` in place of each request's output
+length.
 
 ## Status
 

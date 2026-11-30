@@ -1,4 +1,10 @@
-"""Replay a saved workload against one Worker and record client observations."""
+"""Replay a saved workload against one Worker and record client observations.
+
+A synthetic-v1 request succeeds if its result arrives by its deadline. An
+llm-v1 request's deadline is its first-token deadline; its result reports
+token times, from which the client derives TTFT (from the scheduled arrival
+to the first token) and TPOT (the mean gap between later tokens).
+"""
 
 import argparse
 import asyncio
@@ -14,6 +20,12 @@ import grpc
 
 from src.worker.generated import worker_pb2 as pb
 from src.worker.generated import worker_pb2_grpc as rpc
+from src.worker.llm import LlmResult
+
+
+SYNTHETIC = "synthetic-v1"
+LLM = "llm-v1"
+MAX_BUDGET_NS = 60_000_000_000
 
 
 def validate_workload(workload):
@@ -32,8 +44,17 @@ def validate_workload(workload):
         raise ValueError("window_ns must be a positive integer")
     if window_ns is None and (type(interval) is not int or interval <= 0):
         raise ValueError("interval_ns must be a positive integer")
-    if workload.get("artifact_id") != "synthetic-v1":
-        raise ValueError("expected artifact synthetic-v1")
+    artifact_id = workload.get("artifact_id")
+    if artifact_id not in (SYNTHETIC, LLM):
+        raise ValueError(f"expected artifact {SYNTHETIC} or {LLM}")
+    if artifact_id == LLM and not all(
+        type(workload.get(field)) is int and workload[field] > 0
+        for field in ("ttft_slo_ns", "tpot_slo_ns")
+    ):
+        raise ValueError("an llm-v1 workload needs positive ttft_slo_ns and tpot_slo_ns")
+    artifact_fields = ("estimated_work_ns",)
+    if artifact_id == LLM:
+        artifact_fields = ("finish_deadline_ns", "prompt_tokens", "output_tokens")
     seen = set()
     previous_arrival_ns = 0
     for index, request in enumerate(requests):
@@ -45,7 +66,7 @@ def validate_workload(workload):
         if request_id in seen:
             raise ValueError("request IDs must be unique")
         seen.add(request_id)
-        for field in ("arrival_ns", "deadline_ns", "estimated_work_ns"):
+        for field in ("arrival_ns", "deadline_ns", *artifact_fields):
             if type(request.get(field)) is not int:
                 raise ValueError(f"{field} must be an integer")
         if window_ns is None and request["arrival_ns"] != index * interval:
@@ -55,14 +76,52 @@ def validate_workload(workload):
         ):
             raise ValueError("arrivals must be nondecreasing and inside window_ns")
         previous_arrival_ns = request["arrival_ns"]
-        if not 0 <= request["estimated_work_ns"] <= 5_000_000_000:
+        if artifact_id == SYNTHETIC and not 0 <= request["estimated_work_ns"] <= 5_000_000_000:
             raise ValueError("estimated work exceeds the synthetic Worker limits")
+        if artifact_id == LLM and (
+            min(request["prompt_tokens"], request["output_tokens"]) < 1
+            or request["finish_deadline_ns"] < request["deadline_ns"]
+        ):
+            raise ValueError("llm-v1 requests need tokens and a finish deadline after the deadline")
         budget = request["deadline_ns"] - request["arrival_ns"]
-        if not 0 < budget <= 60_000_000_000:
+        if not 0 < budget <= MAX_BUDGET_NS:
             raise ValueError("request budgets must be positive and at most 60 seconds")
 
 
-async def send_request(stub, request, origin, worker_id, session, run_id):
+def request_payload(artifact_id, request):
+    if artifact_id == LLM:
+        fields = {name: request[name] for name in ("prompt_tokens", "output_tokens")}
+    else:
+        fields = {"work_ns": request["estimated_work_ns"]}
+    return json.dumps(fields).encode()
+
+
+def llm_timing(request, outcome, received_ns):
+    """Return the status and token timing of a successful llm-v1 outcome.
+
+    The worker reports token times from the start of execution, so execution
+    is taken to start at received_ns - execution_duration_ns. That is later
+    than the true start by the time the outcome took to reach the client, so
+    TTFT is overstated by that transfer time, which is small on one host.
+    """
+    try:
+        measured = LlmResult.decode(outcome.output)
+    except (ValueError, RecursionError):
+        return {"status": "invalid_response", "reason": "invalid llm result"}
+    started_ns = received_ns - outcome.execution_duration_ns
+    # With one output token there is no gap between tokens to measure.
+    tpot_ns = None
+    if measured.output_tokens > 1:
+        tpot_ns = (measured.last_token_ns - measured.first_token_ns) / (measured.output_tokens - 1)
+    return {
+        "status": "success",
+        "ttft_ns": started_ns + measured.first_token_ns - request["arrival_ns"],
+        "tpot_ns": tpot_ns,
+        "output_tokens_received": measured.output_tokens,
+    }
+
+
+async def send_request(stub, request, origin, worker_id, session, run_id, artifact_id=SYNTHETIC):
     result = {
         **request,
         "attempt_id": str(uuid.uuid4()),
@@ -77,12 +136,14 @@ async def send_request(stub, request, origin, worker_id, session, run_id):
         "request_bytes": 0,
         "response_bytes": 0,
     }
-    payload = json.dumps({"work_ns": request["estimated_work_ns"]}).encode()
+    if artifact_id == LLM:
+        result.update(ttft_ns=None, tpot_ns=None, output_tokens_received=None)
+    payload = request_payload(artifact_id, request)
     message = pb.ExecuteRequest(
         worker_id=worker_id, expected_worker_session=session,
         identity=pb.AttemptIdentity(
             request_id=request["request_id"], attempt_id=result["attempt_id"],
-            gateway_session=run_id, artifact_id="synthetic-v1",
+            gateway_session=run_id, artifact_id=artifact_id,
             input_sha256=hashlib.sha256(payload).digest(),
         ),
         payload=payload,
@@ -96,7 +157,11 @@ async def send_request(stub, request, origin, worker_id, session, run_id):
     result["sent_ns"] = now
     result["admission_status"] = "unknown"
     result["request_bytes"] = message.ByteSize()
-    call = stub.Execute(message, timeout=remaining / 1_000_000_000)
+    # An llm-v1 request may keep streaming after its first-token deadline.
+    rpc_deadline_ns = request["deadline_ns"]
+    if artifact_id == LLM:
+        rpc_deadline_ns = request["finish_deadline_ns"]
+    call = stub.Execute(message, timeout=(rpc_deadline_ns - now) / 1_000_000_000)
     try:
         async for event in call:
             now = monotonic_ns() - origin
@@ -116,7 +181,10 @@ async def send_request(stub, request, origin, worker_id, session, run_id):
                     or admission.disposition != pb.ACCEPTED
                     or not admission.HasField("receipt")
                     or admission.receipt.admission_seq == 0
-                    or admission.receipt.estimated_work_ns != request["estimated_work_ns"]
+                    or (
+                        artifact_id == SYNTHETIC
+                        and admission.receipt.estimated_work_ns != request["estimated_work_ns"]
+                    )
                 ):
                     result.update(status="invalid_response", reason="invalid admission")
                     break
@@ -149,11 +217,14 @@ async def send_request(stub, request, origin, worker_id, session, run_id):
                     result["status"] = "execution_failed"
                 elif (
                     outcome.code != pb.SUCCESS or not outcome.HasField("output")
-                    or outcome.output != payload
+                    or (artifact_id == SYNTHETIC and outcome.output != payload)
                     or not outcome.HasField("execution_duration_ns")
                     or outcome.execution_duration_ns < 0
                 ):
                     result.update(status="invalid_response", reason="invalid result")
+                elif artifact_id == LLM:
+                    result["execution_state_seq"] = outcome.state_seq
+                    result.update(llm_timing(request, outcome, now))
                 else:
                     result["execution_state_seq"] = outcome.state_seq
                     result["status"] = "success" if now < request["deadline_ns"] else "timeout"
@@ -247,7 +318,7 @@ def summarize(workload, results, snapshots=()):
         for result in results if result["sent_ns"] is not None
     ]
     valid_snapshots = [sample for sample in snapshots if sample["status"] == "success"]
-    return {
+    summary = {
         "request_count": len(results),
         "measurement_window_ns": window_ns,
         "status_counts": dict(counts),
@@ -268,6 +339,40 @@ def summarize(workload, results, snapshots=()):
         "snapshot_request_bytes": sum(s["request_bytes"] for s in snapshots),
         "snapshot_response_bytes": sum(s["response_bytes"] for s in snapshots),
         "max_sampled_queued_count": max((s["queued_count"] for s in valid_snapshots), default=None),
+    }
+    if workload["artifact_id"] == LLM:
+        summary.update(summarize_llm(workload, results, window_ns))
+    return summary
+
+
+def summarize_llm(workload, results, window_ns):
+    """Return TTFT and TPOT percentiles over successes and goodput against both SLOs.
+
+    A request counts toward goodput if it succeeded with TTFT <= ttft_slo and
+    TPOT <= tpot_slo. A request with one output token has no TPOT and meets
+    that SLO.
+    """
+    successes = [result for result in results if result["status"] == "success"]
+    ttfts_ms = sorted(result["ttft_ns"] / 1_000_000 for result in successes)
+    tpots_ms = sorted(
+        result["tpot_ns"] / 1_000_000 for result in successes if result["tpot_ns"] is not None
+    )
+    met = [
+        result for result in successes
+        if result["ttft_ns"] <= workload["ttft_slo_ns"]
+        and (result["tpot_ns"] is None or result["tpot_ns"] <= workload["tpot_slo_ns"])
+    ]
+    percentiles = {}
+    for percent in (50, 95, 99):
+        percentiles[f"p{percent}_ttft_ms"] = nearest_rank(ttfts_ms, percent / 100)
+        percentiles[f"p{percent}_tpot_ms"] = nearest_rank(tpots_ms, percent / 100)
+    return {
+        "slo_met_count": len(met),
+        "slo_goodput_per_second": len(met) / (window_ns / 1_000_000_000),
+        **percentiles,
+        "output_token_mismatch_count": sum(
+            result["output_tokens_received"] != result["output_tokens"] for result in successes
+        ),
     }
 
 
@@ -295,7 +400,7 @@ async def replay(workload, address, worker_id="worker-1", session=1, poll_interv
                     await asyncio.sleep(delay / 1_000_000_000)
                 # Waiting for replies here would change the offered arrival schedule.
                 tasks.append(asyncio.create_task(send_request(
-                    stub, request, origin, worker_id, session, run_id,
+                    stub, request, origin, worker_id, session, run_id, workload["artifact_id"],
                 )))
             results = await asyncio.gather(*tasks)
         finally:

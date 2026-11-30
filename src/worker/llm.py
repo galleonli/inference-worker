@@ -104,3 +104,17 @@ class LlmResult:
 
     def encode(self) -> bytes:
         return json.dumps(asdict(self)).encode()
+
+    @classmethod
+    def decode(cls, data: bytes) -> "LlmResult":
+        """Parse an encoded result. Raises ValueError if it is malformed."""
+        fields = json.loads(data)
+        names = {"first_token_ns", "last_token_ns", "output_tokens"}
+        if not isinstance(fields, dict) or set(fields) != names:
+            raise ValueError(f"expected exactly {sorted(names)}")
+        if not all(type(value) is int and value >= 0 for value in fields.values()):
+            raise ValueError("result fields must be nonnegative integers")
+        result = cls(**fields)
+        if result.last_token_ns < result.first_token_ns or result.output_tokens < 1:
+            raise ValueError("the last token precedes the first, or there are no tokens")
+        return result

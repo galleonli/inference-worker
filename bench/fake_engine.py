@@ -102,7 +102,8 @@ def _handler_for(engine: FakeEngine):
                 engine.aborted.set()
 
         def _stream(self, prompt_tokens, output_tokens, model):
-            sleep((engine.prefill_ns_per_prompt_token * prompt_tokens + engine.prefill_base_ns) / 1e9)
+            prefill_ns = engine.prefill_ns_per_prompt_token * prompt_tokens + engine.prefill_base_ns
+            sleep(prefill_ns / 1e9)
             engine.first_token_gate.wait()
             for index in range(output_tokens):
                 if index > 0:

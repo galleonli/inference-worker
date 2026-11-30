@@ -4,8 +4,8 @@ import unittest
 
 from bench.synthetic.replay import validate_workload
 from bench.trace.burstgpt import (
-    MAX_WORK_NS, TraceRequest, build_workload, estimate_work_ns, read_trace,
-    select_window,
+    MAX_WORK_NS, TraceRequest, build_llm_workload, build_workload, estimate_work_ns,
+    read_trace, select_window,
 )
 
 
@@ -97,6 +97,54 @@ class WorkloadTests(unittest.TestCase):
     def test_empty_window_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "no requests"):
             build([])
+
+
+def build_llm(window, **overrides):
+    settings = dict(
+        start_s=0, duration_s=10, rate_per_second=1, ttft_slo_ms=2_000, tpot_slo_ms=50,
+        timeout_ms=300_000, max_model_len=4096,
+    )
+    settings.update(overrides)
+    return build_llm_workload(window, **settings)
+
+
+class LlmWorkloadTests(unittest.TestCase):
+    def test_deadline_is_arrival_plus_ttft_slo(self):
+        workload = build_llm([TraceRequest(0, 472, 18), TraceRequest(5, 10, 3)])
+
+        request = workload["requests"][1]
+        self.assertEqual(workload["artifact_id"], "llm-v1")
+        self.assertEqual(request["deadline_ns"], request["arrival_ns"] + 2_000_000_000)
+        self.assertEqual(request["finish_deadline_ns"], request["arrival_ns"] + 300_000_000_000)
+        self.assertEqual((request["prompt_tokens"], request["output_tokens"]), (10, 3))
+        self.assertEqual(workload["ttft_slo_ns"], 2_000_000_000)
+        self.assertEqual(workload["tpot_slo_ns"], 50_000_000)
+
+    def test_arrivals_match_the_synthetic_scaling(self):
+        window = [TraceRequest(timestamp_s, 1, 1) for timestamp_s in (100, 101, 105, 108)]
+
+        llm = build_llm(window, start_s=100, rate_per_second=2)
+        synthetic = build(window, start_s=100, rate_per_second=2)
+
+        self.assertEqual(llm["window_ns"], synthetic["window_ns"])
+        self.assertEqual(
+            [request["arrival_ns"] for request in llm["requests"]],
+            [request["arrival_ns"] for request in synthetic["requests"]],
+        )
+
+    def test_token_counts_are_clamped_to_what_the_engine_can_serve(self):
+        window = [TraceRequest(0, 50, 0), TraceRequest(1, 4000, 200), TraceRequest(2, 10, 10)]
+
+        workload = build_llm(window, max_model_len=4096)
+
+        tokens = [(r["prompt_tokens"], r["output_tokens"]) for r in workload["requests"]]
+        self.assertEqual(tokens, [(50, 1), (3896, 200), (10, 10)])
+        self.assertEqual(workload["adjusted_token_count"], 2)
+
+    def test_llm_workload_passes_replay_validation(self):
+        workload = build_llm([TraceRequest(timestamp_s, 50, 5) for timestamp_s in (0, 0, 3, 9)])
+
+        validate_workload(workload)
 
 
 if __name__ == "__main__":

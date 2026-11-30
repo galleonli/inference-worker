@@ -1,11 +1,15 @@
-"""Compare admission policies by replaying the same BurstGPT workloads.
+"""Compare worker configurations by replaying the same BurstGPT workloads.
 
 For every (rate, seed) pair this writes one workload file, then replays that
-file once per policy against a fresh Worker process, so all policies see
-byte-identical input. The seed picks the trace window. Each run becomes one
-CSV row with goodput, latency percentiles, the rejection rate, the transport
-error and timeout counts, and the count of each rejection reason. A row with
+file once per configuration against a fresh Worker process, so all
+configurations see byte-identical input. The seed picks the trace window.
+Each run becomes one CSV row with goodput, latency percentiles, the count of
+each request status, and the count of each rejection reason. A row with
 transport errors is not usable: some requests never reached the policy.
+
+For llm-v1 the workers share one engine that is already running at
+--engine-url, and rows add TTFT and TPOT percentiles and the goodput of
+requests that met both SLOs.
 """
 
 import argparse
@@ -19,16 +23,31 @@ import subprocess
 import sys
 
 from bench.synthetic.replay import replay
-from bench.trace.burstgpt import TraceRequest, build_workload, read_trace, select_window
+from bench.trace.burstgpt import (
+    TraceRequest, add_workload_arguments, build_from_arguments, check_workload_arguments,
+    read_trace, select_window,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICIES = ["fifo", "work-cap", "deadline"]
+# Each configuration is a worker policy, optionally with a fixed assumed output length.
+CONFIG_POLICIES = {
+    "fifo": "fifo", "work-cap": "work-cap", "deadline": "deadline", "deadline-assumed": "deadline",
+}
 SUMMARY_FIELDS = [
     "request_count", "goodput_per_second", "p95_success_latency_ms",
     "p99_success_latency_ms", "rejection_rate",
 ]
-STATUS_FIELDS = ["transport_error", "timeout"]
+LLM_SUMMARY_FIELDS = [
+    "slo_goodput_per_second", "slo_met_count",
+    "p50_ttft_ms", "p95_ttft_ms", "p99_ttft_ms", "p50_tpot_ms", "p95_tpot_ms", "p99_tpot_ms",
+    "output_token_mismatch_count",
+]
+# Every status replay can give a request, so each row's counts add up to request_count.
+STATUS_FIELDS = [
+    "success", "rejected", "execution_failed", "timeout", "expired_before_send",
+    "transport_error", "invalid_response", "unknown",
+]
 
 
 def pick_start_s(trace: list[TraceRequest], duration_s: float, seed: int) -> float:
@@ -53,34 +72,48 @@ def write_workloads(
         start_s = pick_start_s(trace, args.duration_s, seed)
         window = select_window(trace, start_s, args.duration_s)
         for rate in args.rates:
-            workload = build_workload(
-                window, start_s=start_s, duration_s=args.duration_s,
-                rate_per_second=rate, ns_per_prompt_token=args.ns_per_prompt_token,
-                ns_per_output_token=args.ns_per_output_token, timeout_ms=args.timeout_ms,
-            )
+            workload = build_from_arguments(window, args, start_s, rate)
             path = args.output.with_name(f"{args.output.stem}-rate{rate:g}-seed{seed}.json")
             path.write_text(json.dumps(workload, indent=2) + "\n", encoding="utf-8")
             workloads.append((rate, seed, path))
     return workloads
 
 
-def run_policy(policy: str, workload_path: Path, args: argparse.Namespace) -> dict:
-    """Replay one workload file against a new Worker running policy.
-
-    Returns the summary fields and rejection reason counts for one CSV row.
-    """
+def worker_command(config: str, args: argparse.Namespace) -> list[str]:
+    """Return the command that starts a Worker for one configuration."""
     command = [
         sys.executable, "-m", "src.worker.server", "--address", "127.0.0.1:0",
         "--slots", str(args.slots), "--queue-capacity", str(args.queue_capacity),
-        "--policy", policy, "--max-queued-work-ms", str(args.max_queued_work_ms),
+        "--policy", CONFIG_POLICIES[config],
+        "--max-queued-work-ms", str(args.max_queued_work_ms),
+        "--record-capacity", str(args.record_capacity),
+        "--retention-seconds", str(args.retention_seconds),
     ]
+    if args.artifact == "llm-v1":
+        command += [
+            "--engine-url", args.engine_url, "--model", args.model,
+            "--latency-model", str(args.latency_model),
+        ]
+    if config == "deadline-assumed":
+        command += ["--assumed-output-tokens", str(args.assumed_output_tokens)]
+    return command
+
+
+def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> dict:
+    """Replay one workload file against a new Worker running config.
+
+    Returns the summary fields, status counts, and rejection reason counts for
+    one CSV row.
+    """
     content = workload_path.read_bytes()
-    worker = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    worker = subprocess.Popen(
+        worker_command(config, args), cwd=ROOT, stdout=subprocess.PIPE, text=True,
+    )
     try:
         # The Worker prints "<id> session=<n> listening on <host>:<port>" once ready.
         ready_line = worker.stdout.readline()
         if not ready_line:
-            raise RuntimeError(f"the {policy} Worker exited before listening")
+            raise RuntimeError(f"the {config} Worker exited before listening")
         address = ready_line.split()[-1]
         report = asyncio.run(replay(json.loads(content), address))
     finally:
@@ -88,19 +121,25 @@ def run_policy(policy: str, workload_path: Path, args: argparse.Namespace) -> di
         worker.wait(timeout=10)
     summary = report["summary"]
     return {
-        "policy": policy,
+        "config": config,
+        "slots": args.slots,
+        "queue_capacity": args.queue_capacity,
         "workload_sha256": hashlib.sha256(content).hexdigest(),
-        **{field: summary[field] for field in SUMMARY_FIELDS},
+        **{field: summary[field] for field in summary_fields(args.artifact)},
         **{status: summary["status_counts"].get(status, 0) for status in STATUS_FIELDS},
         **summary["rejection_reasons"],
     }
 
 
-def write_csv(path: Path, rows: list[dict]) -> None:
+def summary_fields(artifact: str) -> list[str]:
+    return SUMMARY_FIELDS + (LLM_SUMMARY_FIELDS if artifact == "llm-v1" else [])
+
+
+def write_csv(path: Path, rows: list[dict], artifact: str) -> None:
     """Write rows with one column per rejection reason seen in any run."""
     fields = [
-        "policy", "rate_per_second", "seed", "workload_sha256",
-        *SUMMARY_FIELDS, *STATUS_FIELDS,
+        "config", "slots", "queue_capacity", "rate_per_second", "seed", "workload_sha256",
+        *summary_fields(artifact), *STATUS_FIELDS,
     ]
     reasons = set()
     for row in rows:
@@ -111,42 +150,62 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def main():
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="CSV file")
-    parser.add_argument("--policies", nargs="+", choices=POLICIES, default=POLICIES)
+    parser.add_argument(
+        "--configs", nargs="+", choices=list(CONFIG_POLICIES),
+        default=["fifo", "work-cap", "deadline"],
+    )
     parser.add_argument("--rates", nargs="+", type=float, default=[2, 4, 8])
     parser.add_argument("--seeds", nargs="+", type=int, default=[1])
     parser.add_argument("--duration-s", type=float, default=600)
     parser.add_argument("--slots", type=int, default=1)
     parser.add_argument("--queue-capacity", type=int, default=4)
     parser.add_argument("--max-queued-work-ms", type=int, default=1000)
-    parser.add_argument("--ns-per-prompt-token", type=int, default=100_000)
-    parser.add_argument("--ns-per-output-token", type=int, default=1_000_000)
-    parser.add_argument("--timeout-ms", type=int, default=10_000)
+    parser.add_argument("--record-capacity", type=int, default=1024)
+    parser.add_argument("--retention-seconds", type=int, default=60)
+    add_workload_arguments(parser)
+    engine = parser.add_argument_group("llm-v1 engine")
+    engine.add_argument("--engine-url", help="a vllm serve process that is already running")
+    engine.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
+    engine.add_argument("--latency-model", type=Path)
+    engine.add_argument("--assumed-output-tokens", type=int, help="for deadline-assumed")
     args = parser.parse_args()
     if args.duration_s <= 0 or min(args.rates) <= 0:
         parser.error("--duration-s and every rate must be positive")
+    check_workload_arguments(parser, args)
+    if args.artifact == "llm-v1" and (args.engine_url is None or args.latency_model is None):
+        parser.error("llm-v1 needs --engine-url and --latency-model")
+    if "deadline-assumed" in args.configs and (
+        args.artifact != "llm-v1" or args.assumed_output_tokens is None
+    ):
+        parser.error("deadline-assumed needs llm-v1 and --assumed-output-tokens")
+    return args
+
+
+def main():
+    args = parse_arguments()
     try:
         workloads = write_workloads(read_trace(args.trace), args)
     except (KeyError, ValueError) as error:
-        parser.error(f"cannot build workloads: {error}")
+        sys.exit(f"cannot build workloads: {error}")
 
+    goodput_field = "slo_goodput_per_second" if args.artifact == "llm-v1" else "goodput_per_second"
     rows = []
     for rate, seed, path in workloads:
-        for policy in args.policies:
-            row = run_policy(policy, path, args)
+        for config in args.configs:
+            row = run_config(config, path, args)
             rows.append({"rate_per_second": rate, "seed": seed, **row})
-            goodput = row["goodput_per_second"]
-            print(f"{policy} rate={rate:g} seed={seed}: goodput {goodput:.2f}/s")
+            print(f"{config} rate={rate:g} seed={seed}: goodput {row[goodput_field]:.2f}/s")
             if row["transport_error"]:
                 print(
-                    f"WARNING: {policy} rate={rate:g} seed={seed} had "
+                    f"WARNING: {config} rate={rate:g} seed={seed} had "
                     f"{row['transport_error']} transport errors; this row is not usable",
                     file=sys.stderr,
                 )
-    write_csv(args.output, rows)
+    write_csv(args.output, rows, args.artifact)
     print(f"Wrote {len(rows)} rows to {args.output}")
 
 

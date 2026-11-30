@@ -1,9 +1,13 @@
 import csv
+import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+
+from bench.fake_engine import FakeEngine
+from bench.synthetic.compare_policies import STATUS_FIELDS
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,11 +39,48 @@ class ComparePoliciesTests(unittest.TestCase):
                 rows = list(csv.DictReader(file))
             workload_files = sorted(path.name for path in Path(directory).glob("*.json"))
 
-        self.assertEqual([row["policy"] for row in rows], ["fifo", "work-cap", "deadline"])
+        self.assertEqual([row["config"] for row in rows], ["fifo", "work-cap", "deadline"])
         self.assertEqual(len({row["workload_sha256"] for row in rows}), 1)
         self.assertEqual({row["request_count"] for row in rows}, {"10"})
         self.assertEqual({(row["transport_error"], row["timeout"]) for row in rows}, {("0", "0")})
         self.assertEqual(workload_files, ["comparison-rate50-seed3.json"])
+
+    def test_llm_comparison_uses_a_running_engine_and_reports_slo_goodput(self):
+        engine = FakeEngine(ns_per_output_token=1_000_000)
+        engine.start()
+        self.addCleanup(engine.stop)
+        with TemporaryDirectory() as directory:
+            trace = Path(directory) / "trace.csv"
+            output = Path(directory) / "comparison.csv"
+            latency_model = Path(directory) / "latency.json"
+            write_trace(trace)
+            latency_model.write_text(json.dumps({
+                "prefill_ns_per_prompt_token": 1_000, "prefill_base_ns": 1_000_000,
+                "ns_per_output_token": 1_000_000,
+            }), encoding="utf-8")
+            command = [
+                sys.executable, "-m", "bench.synthetic.compare_policies",
+                "--trace", str(trace), "--output", str(output),
+                "--duration-s", "10", "--rates", "50", "--seeds", "3",
+                "--artifact", "llm-v1", "--engine-url", engine.url,
+                "--latency-model", str(latency_model), "--assumed-output-tokens", "2",
+                "--configs", "fifo", "deadline-assumed",
+                "--record-capacity", "64", "--retention-seconds", "5",
+            ]
+
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, timeout=60)
+
+            with output.open(newline="", encoding="utf-8") as file:
+                rows = list(csv.DictReader(file))
+
+        self.assertEqual([row["config"] for row in rows], ["fifo", "deadline-assumed"])
+        for row in rows:
+            statuses = sum(int(row[status]) for status in STATUS_FIELDS)
+            self.assertEqual(statuses, int(row["request_count"]))
+            self.assertEqual(int(row["success"]) + int(row["rejected"]), 10)
+            self.assertEqual(row["output_token_mismatch_count"], "0")
+            self.assertNotEqual(row["p50_ttft_ms"], "")
+        self.assertEqual(len(engine.requests), sum(int(row["success"]) for row in rows))
 
 
 if __name__ == "__main__":
