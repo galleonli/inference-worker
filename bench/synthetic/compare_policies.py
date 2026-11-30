@@ -32,7 +32,8 @@ from bench.trace.burstgpt import (
 ROOT = Path(__file__).resolve().parents[2]
 # Each configuration is a worker policy, optionally with a fixed assumed output length.
 CONFIG_POLICIES = {
-    "fifo": "fifo", "work-cap": "work-cap", "deadline": "deadline", "deadline-assumed": "deadline",
+    "passthrough": "fifo", "fifo": "fifo", "work-cap": "work-cap", "deadline": "deadline",
+    "deadline-assumed": "deadline",
 }
 SUMMARY_FIELDS = [
     "request_count", "goodput_per_second", "p95_success_latency_ms",
@@ -79,11 +80,23 @@ def write_workloads(
     return workloads
 
 
-def worker_command(config: str, args: argparse.Namespace) -> list[str]:
+def worker_limits(config: str, request_count: int, args: argparse.Namespace) -> tuple[int, int]:
+    """Return the slots and queue capacity of the Worker for one configuration."""
+    # Pass-through is the baseline with no worker-side queueing: one slot per
+    # request in the workload, so every request is forwarded the moment it
+    # arrives and all waiting happens inside the engine.
+    if config == "passthrough":
+        return request_count, 0
+    return args.slots, args.queue_capacity
+
+
+def worker_command(
+    config: str, slots: int, queue_capacity: int, args: argparse.Namespace,
+) -> list[str]:
     """Return the command that starts a Worker for one configuration."""
     command = [
         sys.executable, "-m", "src.worker.server", "--address", "127.0.0.1:0",
-        "--slots", str(args.slots), "--queue-capacity", str(args.queue_capacity),
+        "--slots", str(slots), "--queue-capacity", str(queue_capacity),
         "--policy", CONFIG_POLICIES[config],
         "--max-queued-work-ms", str(args.max_queued_work_ms),
         "--record-capacity", str(args.record_capacity),
@@ -106,8 +119,11 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     one CSV row.
     """
     content = workload_path.read_bytes()
+    workload = json.loads(content)
+    slots, queue_capacity = worker_limits(config, workload["count"], args)
     worker = subprocess.Popen(
-        worker_command(config, args), cwd=ROOT, stdout=subprocess.PIPE, text=True,
+        worker_command(config, slots, queue_capacity, args),
+        cwd=ROOT, stdout=subprocess.PIPE, text=True,
     )
     try:
         # The Worker prints "<id> session=<n> listening on <host>:<port>" once ready.
@@ -115,15 +131,15 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
         if not ready_line:
             raise RuntimeError(f"the {config} Worker exited before listening")
         address = ready_line.split()[-1]
-        report = asyncio.run(replay(json.loads(content), address))
+        report = asyncio.run(replay(workload, address))
     finally:
         worker.terminate()
         worker.wait(timeout=10)
     summary = report["summary"]
     return {
         "config": config,
-        "slots": args.slots,
-        "queue_capacity": args.queue_capacity,
+        "slots": slots,
+        "queue_capacity": queue_capacity,
         "workload_sha256": hashlib.sha256(content).hexdigest(),
         **{field: summary[field] for field in summary_fields(args.artifact)},
         **{status: summary["status_counts"].get(status, 0) for status in STATUS_FIELDS},

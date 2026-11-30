@@ -64,7 +64,7 @@ class ComparePoliciesTests(unittest.TestCase):
                 "--duration-s", "10", "--rates", "50", "--seeds", "3",
                 "--artifact", "llm-v1", "--engine-url", engine.url,
                 "--latency-model", str(latency_model), "--assumed-output-tokens", "2",
-                "--configs", "fifo", "deadline-assumed",
+                "--configs", "passthrough", "fifo", "deadline-assumed",
                 "--record-capacity", "64", "--retention-seconds", "5",
             ]
 
@@ -73,7 +73,11 @@ class ComparePoliciesTests(unittest.TestCase):
             with output.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.DictReader(file))
 
-        self.assertEqual([row["config"] for row in rows], ["fifo", "deadline-assumed"])
+        configs = [row["config"] for row in rows]
+        self.assertEqual(configs, ["passthrough", "fifo", "deadline-assumed"])
+        passthrough = rows[0]
+        self.assertEqual((passthrough["slots"], passthrough["queue_capacity"]), ("10", "0"))
+        self.assertEqual(passthrough["success"], "10")
         for row in rows:
             statuses = sum(int(row[status]) for status in STATUS_FIELDS)
             self.assertEqual(statuses, int(row["request_count"]))

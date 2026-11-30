@@ -210,7 +210,7 @@ For `llm-v1`, start `vllm serve` first and pass its address:
 .venv/bin/python -m bench.synthetic.compare_policies --trace data/BurstGPT_1.csv \
   --output /tmp/llm.csv --artifact llm-v1 --engine-url http://127.0.0.1:8000 \
   --latency-model latency.json --slots 16 --queue-capacity 32 \
-  --configs fifo work-cap deadline deadline-assumed --assumed-output-tokens 200 \
+  --configs passthrough fifo work-cap deadline deadline-assumed --assumed-output-tokens 200 \
   --rates 2 4 --seeds 1 --duration-s 600 --record-capacity 8192
 ```
 
@@ -221,7 +221,9 @@ at most `--tpot-slo-ms` (default 50), divided by the measurement window. The
 client derives TTFT from the token times the worker reports, so it includes
 the time the result takes to reach the client. `deadline-assumed` runs
 DeadlineAware with `--assumed-output-tokens` in place of each request's output
-length.
+length. `passthrough` is the baseline without worker-side queueing: the worker
+gets one slot per request in the schedule and no queue, so every request goes
+to the engine the moment it arrives and all waiting happens inside the engine.
 
 ## Status
 
