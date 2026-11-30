@@ -24,12 +24,18 @@ def validate_workload(workload):
         raise ValueError("workload must contain requests")
     if type(workload.get("count")) is not int or workload["count"] != len(requests):
         raise ValueError("count must match the request list")
+    # A workload with window_ns, such as a recorded trace, may have irregular
+    # arrivals. Without it, arrivals follow the fixed interval_ns.
+    window_ns = workload.get("window_ns")
     interval = workload.get("interval_ns")
-    if type(interval) is not int or interval <= 0:
+    if window_ns is not None and (type(window_ns) is not int or window_ns <= 0):
+        raise ValueError("window_ns must be a positive integer")
+    if window_ns is None and (type(interval) is not int or interval <= 0):
         raise ValueError("interval_ns must be a positive integer")
     if workload.get("artifact_id") != "synthetic-v1":
         raise ValueError("expected artifact synthetic-v1")
     seen = set()
+    previous_arrival_ns = 0
     for index, request in enumerate(requests):
         if not isinstance(request, dict):
             raise ValueError("requests must be JSON objects")
@@ -42,8 +48,13 @@ def validate_workload(workload):
         for field in ("arrival_ns", "deadline_ns", "estimated_work_ns"):
             if type(request.get(field)) is not int:
                 raise ValueError(f"{field} must be an integer")
-        if request["arrival_ns"] != index * interval:
+        if window_ns is None and request["arrival_ns"] != index * interval:
             raise ValueError("arrivals must follow the saved fixed interval")
+        if window_ns is not None and not (
+            previous_arrival_ns <= request["arrival_ns"] < window_ns
+        ):
+            raise ValueError("arrivals must be nondecreasing and inside window_ns")
+        previous_arrival_ns = request["arrival_ns"]
         if not 0 <= request["estimated_work_ns"] <= 5_000_000_000:
             raise ValueError("estimated work exceeds the synthetic Worker limits")
         budget = request["deadline_ns"] - request["arrival_ns"]
@@ -215,9 +226,18 @@ async def poll_snapshots(stub, origin, worker_id, session, run_id, interval_ns, 
     return samples
 
 
+def nearest_rank(sorted_values: list[float], fraction: float) -> float | None:
+    """Return the nearest-rank percentile of sorted values, or None if empty."""
+    if not sorted_values:
+        return None
+    return sorted_values[math.ceil(fraction * len(sorted_values)) - 1]
+
+
 def summarize(workload, results, snapshots=()):
     counts = Counter(result["status"] for result in results)
-    window_ns = workload["count"] * workload["interval_ns"]
+    window_ns = workload.get("window_ns")
+    if window_ns is None:
+        window_ns = workload["count"] * workload["interval_ns"]
     latencies = sorted(
         (result["finished_ns"] - result["arrival_ns"]) / 1_000_000
         for result in results if result["status"] == "success"
@@ -226,7 +246,6 @@ def summarize(workload, results, snapshots=()):
         (result["sent_ns"] - result["arrival_ns"]) / 1_000_000
         for result in results if result["sent_ns"] is not None
     ]
-    p95_latency = latencies[math.ceil(0.95 * len(latencies)) - 1] if latencies else None
     valid_snapshots = [sample for sample in snapshots if sample["status"] == "success"]
     return {
         "request_count": len(results),
@@ -238,7 +257,8 @@ def summarize(workload, results, snapshots=()):
         "goodput_per_second": counts["success"] / (window_ns / 1_000_000_000),
         "rejection_rate": counts["rejected"] / len(results),
         "timeout_rate": (counts["timeout"] + counts["expired_before_send"]) / len(results),
-        "p95_success_latency_ms": p95_latency,
+        "p95_success_latency_ms": nearest_rank(latencies, 0.95),
+        "p99_success_latency_ms": nearest_rank(latencies, 0.99),
         "max_send_lag_ms": max(lags) if lags else None,
         "receipt_count": sum(r["receipt_ns"] is not None for r in results),
         "request_bytes": sum(r["request_bytes"] for r in results),
