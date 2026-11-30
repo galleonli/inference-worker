@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package worker.v1;
+
+// RPC surface of one worker process.
+//
+// A worker advances a single counter, state_seq, under one lock. Admission,
+// execution start, execution end, cancellation, and snapshot sampling each
+// take the next value. An admission receipt and a snapshot from the same
+// worker_session can therefore be ordered: a snapshot with state_seq s
+// already includes every admission with admission_seq <= s.
+//
+// All *_ns fields are nanoseconds.
+service WorkerService {
+  // Admits one attempt. The stream carries the admission decision first and,
+  // for an accepted attempt, the execution outcome second.
+  rpc Execute(ExecuteRequest) returns (stream ExecuteEvent);
+  // Samples the worker's load at one state_seq.
+  rpc GetWorkerState(GetWorkerStateRequest) returns (WorkerSnapshot);
+}
+
+// Identity of one physical attempt. All IDs are nonempty and at most 128
+// characters. input_sha256 is the SHA-256 digest of the payload bytes.
+message AttemptIdentity {
+  string request_id = 1;
+  string attempt_id = 2;
+  string gateway_session = 3;
+  string artifact_id = 4;
+  bytes input_sha256 = 5;
+}
+
+message ExecuteRequest {
+  string worker_id = 1;
+  // The worker rejects the request unless this equals its own session.
+  uint64 expected_worker_session = 2;
+  AttemptIdentity identity = 3;
+  bytes payload = 4;
+  // Time the worker may spend on this attempt, counted from when it receives
+  // the request. Must be positive and at most 60 seconds.
+  int64 remaining_budget_ns = 5;
+}
+
+message ExecuteEvent {
+  string worker_id = 1;
+  uint64 worker_session = 2;
+  AttemptIdentity identity = 3;
+  oneof event {
+    Admission admission = 4;
+    Rejection rejection = 5;
+    ExecutionOutcome outcome = 6;
+  }
+}
+
+enum AdmissionDisposition {
+  ADMISSION_DISPOSITION_UNSPECIFIED = 0;
+  // A new attempt was admitted.
+  ACCEPTED = 1;
+  // The attempt ID is already admitted and has not finished.
+  DUPLICATE_ACTIVE = 2;
+  // The attempt ID already finished and its record is still retained.
+  DUPLICATE_COMPLETED = 3;
+}
+
+message Admission {
+  AdmissionDisposition disposition = 1;
+  // Present for all three dispositions. A duplicate returns the original receipt.
+  AdmissionReceipt receipt = 2;
+}
+
+message AdmissionReceipt {
+  // Value of state_seq assigned to this admission.
+  uint64 admission_seq = 1;
+  int64 estimated_work_ns = 2;
+  string execution_config_id = 3;
+  string profile_id = 4;
+}
+
+enum RejectionReason {
+  REJECTION_REASON_UNSPECIFIED = 0;
+  // The execution slot is busy and the waiting queue is full.
+  OVERLOADED = 1;
+  // The attempt record table is full.
+  METADATA_CAPACITY = 2;
+  INVALID_INPUT = 3;
+  ARTIFACT_UNAVAILABLE = 4;
+  SESSION_MISMATCH = 5;
+  DEADLINE_EXHAUSTED = 6;
+  // The attempt ID is already in use with different content.
+  ATTEMPT_ID_CONFLICT = 7;
+}
+
+message Rejection {
+  RejectionReason reason = 1;
+}
+
+enum ExecutionState {
+  EXECUTION_UNKNOWN = 0;
+  EXECUTION_FINISHED = 1;
+}
+
+enum OutcomeCode {
+  OUTCOME_CODE_UNSPECIFIED = 0;
+  SUCCESS = 1;
+  EXECUTION_FAILED = 2;
+}
+
+message ExecutionOutcome {
+  ExecutionState state = 1;
+  // Value of state_seq assigned when execution ended.
+  uint64 state_seq = 2;
+  OutcomeCode code = 3;
+  // Set on SUCCESS. A successful output may be empty.
+  optional bytes output = 4;
+  optional int64 execution_duration_ns = 5;
+}
+
+message GetWorkerStateRequest {
+  string worker_id = 1;
+  uint64 expected_worker_session = 2;
+  // Chosen by the caller and echoed in the snapshot.
+  string poll_id = 3;
+  string gateway_session = 4;
+}
+
+message WorkerSnapshot {
+  string worker_id = 1;
+  uint64 worker_session = 2;
+  // Sampling takes a new state_seq even when the load is unchanged.
+  uint64 state_seq = 3;
+  string poll_id = 4;
+  // Sum of estimated work over attempts waiting in the queue.
+  int64 queued_work_ns = 5;
+  // Estimated work left for the attempt holding the execution slot.
+  int64 remaining_running_work_ns = 6;
+  uint32 queued_count = 7;
+  uint32 running_count = 8;
+  string execution_config_id = 9;
+  string profile_bundle_id = 10;
+  repeated ArtifactStatus artifacts = 11;
+  string gateway_session = 12;
+}
+
+message ArtifactStatus {
+  string artifact_id = 1;
+  bool ready = 2;
+  string profile_id = 3;
+}

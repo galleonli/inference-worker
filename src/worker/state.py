@@ -1,0 +1,300 @@
+"""Admission and snapshots for a single-slot worker."""
+
+from collections import deque
+from dataclasses import dataclass, field
+from threading import Condition, Event, Lock
+from time import monotonic_ns
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """Input and estimated cost for one execution attempt."""
+    request_id: str
+    attempt_id: str
+    gateway_session: str
+    artifact_id: str
+    payload: bytes
+    estimated_work_ns: int
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """Admission record returned for both new and duplicate requests."""
+    worker_id: str
+    worker_session: int
+    attempt_id: str
+    admission_seq: int
+    estimated_work_ns: int
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """Worker load at a single state sequence."""
+    worker_id: str
+    worker_session: int
+    state_seq: int
+    running_count: int
+    queued_count: int
+    queued_work_ns: int
+    remaining_running_work_ns: int
+
+
+@dataclass(frozen=True)
+class ExecutionOutcome:
+    attempt_id: str
+    state_seq: int
+    output: bytes | None
+    error: str | None
+    execution_duration_ns: int
+
+
+@dataclass(frozen=True)
+class AdmissionResult:
+    receipt: Receipt
+    duplicate: bool
+    outcome: ExecutionOutcome | None = None
+
+
+@dataclass
+class _Record:
+    attempt: Attempt
+    receipt: Receipt
+    started_ns: int | None = None
+    outcome: ExecutionOutcome | None = None
+    cancelled: bool = False
+    deadline_ns: int | None = None
+    cancel_event: Event | None = None
+    expires_ns: int | None = None
+    response_ready: Event = field(default_factory=Event)
+
+
+class AdmissionRejected(Exception):
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class WorkerClosed(RuntimeError):
+    pass
+
+
+class WorkerState:
+    """One execution slot with a bounded waiting queue.
+
+    Inputs are validated by the caller. Admission reserves the slot; start()
+    claims it for execution. Terminal records remain for the configured retention.
+    """
+
+    def __init__(
+        self, worker_id: str, worker_session: int, queue_capacity: int,
+        *, record_capacity: int = 1024, retention_ns: int = 60_000_000_000,
+    ):
+        if queue_capacity < 0:
+            raise ValueError("queue_capacity must be nonnegative")
+        if record_capacity < 1:
+            raise ValueError("record_capacity must be positive")
+        if retention_ns <= 0:
+            raise ValueError("retention_ns must be positive")
+        self._worker_id = worker_id
+        self._worker_session = worker_session
+        self._queue_capacity = queue_capacity
+        self._record_capacity = record_capacity
+        self._retention_ns = retention_ns
+        self._state_seq = 0
+        self._running: _Record | None = None
+        self._queue: deque[_Record] = deque()
+        self._attempts: dict[str, _Record] = {}
+        self._lock = Lock()
+        self._ready = Condition(self._lock)
+        self._closed = False
+
+    def close(self) -> None:
+        """Stop accepting new tasks and wake waiting threads."""
+        with self._ready:
+            self._closed = True
+            self._ready.notify_all()
+
+    def admit(self, attempt: Attempt, expected_worker_session: int) -> Receipt:
+        """Reserve capacity or return the existing receipt for a duplicate."""
+        return self.admit_with_status(attempt, expected_worker_session).receipt
+
+    def admit_with_status(
+        self, attempt: Attempt, expected_worker_session: int, *,
+        deadline_ns: int | None = None, cancel_event: Event | None = None,
+    ) -> AdmissionResult:
+        """Return the receipt and duplicate status from the same admission check."""
+        with self._lock:
+            if expected_worker_session != self._worker_session:
+                raise AdmissionRejected("SESSION_MISMATCH")
+
+            now_ns = monotonic_ns()
+            self._prune(now_ns)
+            previous = self._attempts.get(attempt.attempt_id)
+            if previous is not None:
+                if attempt != previous.attempt:
+                    raise AdmissionRejected("ATTEMPT_ID_CONFLICT")
+                return AdmissionResult(previous.receipt, True, previous.outcome)
+
+            if self._closed:
+                raise WorkerClosed("worker is closed")
+            if (
+                (deadline_ns is not None and now_ns >= deadline_ns)
+                or (cancel_event is not None and cancel_event.is_set())
+            ):
+                raise AdmissionRejected("DEADLINE_EXHAUSTED")
+            if attempt.estimated_work_ns < 0:
+                raise ValueError("estimated_work_ns must be nonnegative")
+            if self._running is not None and len(self._queue) >= self._queue_capacity:
+                raise AdmissionRejected("OVERLOADED")
+            if len(self._attempts) >= self._record_capacity:
+                raise AdmissionRejected("METADATA_CAPACITY")
+            self._state_seq += 1
+            receipt = Receipt(
+                worker_id=self._worker_id,
+                worker_session=self._worker_session,
+                attempt_id=attempt.attempt_id,
+                admission_seq=self._state_seq,
+                estimated_work_ns=attempt.estimated_work_ns,
+            )
+            record = _Record(
+                attempt, receipt, deadline_ns=deadline_ns, cancel_event=cancel_event,
+            )
+            if self._running is None:
+                self._running = record
+            else:
+                self._queue.append(record)
+            self._attempts[attempt.attempt_id] = record
+            self._ready.notify()
+            return AdmissionResult(receipt, False)
+
+    def start(self, block: bool = False) -> Attempt | None:
+        """Claim the reserved task once. Caller executes it outside the lock."""
+        with self._lock:
+            while True:
+                record = self._running
+                if record is not None and record.started_ns is None:
+                    now_ns = monotonic_ns()
+                    if (
+                        (record.deadline_ns is not None and now_ns >= record.deadline_ns)
+                        or (record.cancel_event is not None and record.cancel_event.is_set())
+                    ):
+                        record.cancelled = True
+                        self._retain(record, now_ns)
+                        record.response_ready.set()
+                        self._state_seq += 1
+                        self._running = self._queue.popleft() if self._queue else None
+                        continue
+                    record.started_ns = now_ns
+                    self._state_seq += 1
+                    return record.attempt
+                if self._closed and record is None:
+                    return None
+                if not block:
+                    return None
+                self._ready.wait()
+
+    def finish(
+        self, attempt_id: str, *, output: bytes | None = None,
+        error: str | None = None,
+    ) -> ExecutionOutcome:
+        """Record actual completion and reserve the slot for the next queued task."""
+        if (output is None) == (error is None):
+            raise ValueError("provide either output or error")
+        with self._lock:
+            record = self._attempts[attempt_id]
+            if record.outcome is not None:
+                if (output, error) != (record.outcome.output, record.outcome.error):
+                    raise ValueError("conflicting completion")
+                return record.outcome
+            if record is not self._running or record.started_ns is None:
+                raise ValueError("attempt is not running")
+            now_ns = monotonic_ns()
+            self._state_seq += 1
+            record.outcome = ExecutionOutcome(
+                attempt_id=attempt_id,
+                state_seq=self._state_seq,
+                output=output,
+                error=error,
+                execution_duration_ns=now_ns - record.started_ns,
+            )
+            self._retain(record, now_ns)
+            # Reserve the queue head before a new admission can take the slot.
+            self._running = self._queue.popleft() if self._queue else None
+            record.response_ready.set()
+            self._ready.notify()
+            return record.outcome
+
+    def cancel(self, attempt_id: str, *, admission_seq: int | None = None) -> bool:
+        """Return True if execution was prevented; late RPC cleanup is harmless."""
+        with self._lock:
+            record = self._attempts.get(attempt_id)
+            if record is None or (
+                admission_seq is not None and record.receipt.admission_seq != admission_seq
+            ):
+                return False
+            # Wake the RPC handler even if computation must keep running.
+            record.response_ready.set()
+            if record.cancelled:
+                return True
+            if record.started_ns is not None:
+                return False
+            if record is self._running:
+                self._running = self._queue.popleft() if self._queue else None
+            else:
+                self._queue.remove(record)
+            record.cancelled = True
+            self._retain(record, monotonic_ns())
+            self._state_seq += 1
+            self._ready.notify()
+            return True
+
+    def outcome(self, attempt_id: str) -> ExecutionOutcome | None:
+        with self._lock:
+            return self._attempts[attempt_id].outcome
+
+    def wait_outcome(
+        self, attempt_id: str, timeout: float, *, admission_seq: int | None = None,
+    ) -> ExecutionOutcome | None:
+        with self._lock:
+            record = self._attempts.get(attempt_id)
+            if record is None or (
+                admission_seq is not None and record.receipt.admission_seq != admission_seq
+            ):
+                return None
+        record.response_ready.wait(timeout)
+        with self._lock:
+            return record.outcome
+
+    def _retain(self, record: _Record, now_ns: int) -> None:
+        # Keep the original RPC's result available through its deadline.
+        record.expires_ns = max(now_ns + self._retention_ns, record.deadline_ns or 0)
+
+    def _prune(self, now_ns: int) -> None:
+        # Only terminal records have an expiry. Active work is never evicted.
+        expired = [key for key, record in self._attempts.items()
+                   if record.expires_ns is not None and now_ns >= record.expires_ns]
+        for key in expired:
+            del self._attempts[key]
+
+    def snapshot(self) -> Snapshot:
+        """Read the sequence and load together under the lock."""
+        with self._lock:
+            now_ns = monotonic_ns()
+            self._prune(now_ns)
+            # Each sample gets a new sequence, even if the queue is unchanged.
+            self._state_seq += 1
+            running_work = 0
+            if self._running is not None:
+                running_work = self._running.attempt.estimated_work_ns
+                if self._running.started_ns is not None:
+                    elapsed = now_ns - self._running.started_ns
+                    running_work = max(0, running_work - elapsed)
+            return Snapshot(
+                worker_id=self._worker_id,
+                worker_session=self._worker_session,
+                state_seq=self._state_seq,
+                running_count=int(self._running is not None),
+                queued_count=len(self._queue),
+                queued_work_ns=sum(r.attempt.estimated_work_ns for r in self._queue),
+                remaining_running_work_ns=running_work,
+            )

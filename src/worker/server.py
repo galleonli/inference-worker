@@ -1,0 +1,276 @@
+"""gRPC adapter for the synthetic Worker."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import signal
+from threading import BoundedSemaphore, Event, Thread
+from time import monotonic_ns
+
+import grpc
+
+from .executor import execute_synthetic, run_worker
+from .generated import worker_pb2 as pb
+from .generated import worker_pb2_grpc as rpc
+from .state import AdmissionRejected, Attempt, WorkerClosed, WorkerState
+
+
+ARTIFACT_ID = "synthetic-v1"
+CONFIG_ID = "synthetic-c1"
+PROFILE_ID = "synthetic-v1-work-ns"
+PROFILE_BUNDLE_ID = "synthetic-v1-profiles"
+MAX_PAYLOAD_BYTES = 64 * 1024
+MAX_WORK_NS = 5_000_000_000
+MAX_BUDGET_NS = 60_000_000_000
+
+
+def valid_id(value: str) -> bool:
+    return 0 < len(value) <= 128
+
+
+def decode_work(payload: bytes) -> int:
+    if len(payload) > MAX_PAYLOAD_BYTES:
+        raise ValueError("payload is too large")
+    data = json.loads(payload)
+    if not isinstance(data, dict) or not set(data) <= {"work_ns", "text"}:
+        raise ValueError("expected work_ns and optional text")
+    work = data.get("work_ns")
+    if type(work) is not int or not 0 <= work <= MAX_WORK_NS:
+        raise ValueError("work_ns must be an integer between 0 and 5000000000")
+    if not isinstance(data.get("text", ""), str):
+        raise ValueError("text must be a string")
+    return work
+
+
+class WorkerService(rpc.WorkerServiceServicer):
+    def __init__(self, state: WorkerState, worker_id: str, worker_session: int):
+        self.state = state
+        self.worker_id = worker_id
+        self.worker_session = worker_session
+        # Keep RPC threads available for snapshots while Execute streams wait.
+        self._execute_slots = BoundedSemaphore(8)
+
+    def _event(self, request, **body):
+        return pb.ExecuteEvent(
+            worker_id=self.worker_id,
+            worker_session=self.worker_session,
+            identity=request.identity,
+            **body,
+        )
+
+    def _outcome(self, request, outcome):
+        message = pb.ExecutionOutcome(
+            state=pb.EXECUTION_FINISHED,
+            state_seq=outcome.state_seq,
+            code=pb.SUCCESS if outcome.error is None else pb.EXECUTION_FAILED,
+            execution_duration_ns=outcome.execution_duration_ns,
+        )
+        if outcome.output is not None:
+            message.output = outcome.output
+        return self._event(request, outcome=message)
+
+    def Execute(self, request, context):
+        if not self._execute_slots.acquire(blocking=False):
+            context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "too many Execute streams")
+        try:
+            yield from self._execute(request, context)
+        finally:
+            self._execute_slots.release()
+
+    def _execute(self, request, context):
+        received_ns = monotonic_ns()
+        identity = request.identity
+        reason = None
+        if request.worker_id != self.worker_id:
+            reason = pb.INVALID_INPUT
+        elif request.expected_worker_session != self.worker_session:
+            reason = pb.SESSION_MISMATCH
+        elif not request.HasField("identity") or not all(valid_id(value) for value in (
+            identity.request_id, identity.attempt_id, identity.gateway_session,
+            identity.artifact_id,
+        )):
+            reason = pb.INVALID_INPUT
+        elif identity.artifact_id != ARTIFACT_ID:
+            reason = pb.ARTIFACT_UNAVAILABLE
+        elif request.remaining_budget_ns <= 0:
+            reason = pb.DEADLINE_EXHAUSTED
+        elif request.remaining_budget_ns > MAX_BUDGET_NS:
+            reason = pb.INVALID_INPUT
+        elif (
+            len(request.payload) > MAX_PAYLOAD_BYTES
+            or len(identity.input_sha256) != 32
+            or hashlib.sha256(request.payload).digest() != identity.input_sha256
+        ):
+            reason = pb.INVALID_INPUT
+
+        work = 0
+        if reason is None:
+            try:
+                work = decode_work(request.payload)
+            except (ValueError, UnicodeDecodeError, RecursionError):
+                reason = pb.INVALID_INPUT
+        if reason is not None:
+            yield self._event(request, rejection=pb.Rejection(reason=reason))
+            return
+
+        deadline_ns = received_ns + request.remaining_budget_ns
+        now_ns = monotonic_ns()
+        remaining = context.time_remaining()
+        if remaining is not None:
+            deadline_ns = min(deadline_ns, now_ns + max(0, int(remaining * 1_000_000_000)))
+        ended, owns_attempt = Event(), Event()
+
+        def on_rpc_end():
+            ended.set()
+            if owns_attempt.is_set():
+                self.state.cancel(identity.attempt_id, admission_seq=admission.receipt.admission_seq)
+
+        if not context.add_callback(on_rpc_end):
+            ended.set()
+        attempt = Attempt(
+            identity.request_id, identity.attempt_id, identity.gateway_session,
+            identity.artifact_id, request.payload, work,
+        )
+        try:
+            admission = self.state.admit_with_status(
+                attempt, request.expected_worker_session,
+                deadline_ns=deadline_ns, cancel_event=ended,
+            )
+        except AdmissionRejected as error:
+            yield self._event(request, rejection=pb.Rejection(
+                reason=pb.RejectionReason.Value(error.reason),
+            ))
+            return
+        except WorkerClosed:
+            context.abort(grpc.StatusCode.UNAVAILABLE, "worker is closing")
+
+        if not admission.duplicate:
+            owns_attempt.set()
+            # Cancellation may have arrived between admission and this assignment.
+            if ended.is_set():
+                self.state.cancel(identity.attempt_id, admission_seq=admission.receipt.admission_seq)
+
+        disposition = pb.ACCEPTED
+        if admission.duplicate:
+            disposition = pb.DUPLICATE_COMPLETED if admission.outcome else pb.DUPLICATE_ACTIVE
+        receipt = admission.receipt
+        yield self._event(request, admission=pb.Admission(
+            disposition=disposition,
+            receipt=pb.AdmissionReceipt(
+                admission_seq=receipt.admission_seq,
+                estimated_work_ns=receipt.estimated_work_ns,
+                execution_config_id=CONFIG_ID,
+                profile_id=PROFILE_ID,
+            ),
+        ))
+        if admission.duplicate:
+            if admission.outcome is not None:
+                if monotonic_ns() >= deadline_ns:
+                    context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "attempt deadline exceeded")
+                yield self._outcome(request, admission.outcome)
+            return
+
+        timeout = max(0, (deadline_ns - monotonic_ns()) / 1_000_000_000)
+        outcome = self.state.wait_outcome(identity.attempt_id, timeout, admission_seq=receipt.admission_seq)
+        if ended.is_set() or not context.is_active():
+            self.state.cancel(identity.attempt_id, admission_seq=receipt.admission_seq)
+            return
+        if outcome is None or monotonic_ns() >= deadline_ns:
+            self.state.cancel(identity.attempt_id, admission_seq=receipt.admission_seq)
+            context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "attempt deadline exceeded")
+        yield self._outcome(request, outcome)
+
+    def GetWorkerState(self, request, context):
+        if request.worker_id != self.worker_id:
+            context.abort(grpc.StatusCode.NOT_FOUND, "unknown worker")
+        if request.expected_worker_session != self.worker_session:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, "worker session mismatch")
+        if not valid_id(request.poll_id) or not valid_id(request.gateway_session):
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "missing or invalid poll identity")
+        snapshot = self.state.snapshot()
+        return pb.WorkerSnapshot(
+            worker_id=snapshot.worker_id,
+            worker_session=snapshot.worker_session,
+            state_seq=snapshot.state_seq,
+            poll_id=request.poll_id,
+            gateway_session=request.gateway_session,
+            queued_work_ns=snapshot.queued_work_ns,
+            remaining_running_work_ns=snapshot.remaining_running_work_ns,
+            queued_count=snapshot.queued_count,
+            running_count=snapshot.running_count,
+            execution_config_id=CONFIG_ID,
+            profile_bundle_id=PROFILE_BUNDLE_ID,
+            artifacts=[pb.ArtifactStatus(
+                artifact_id=ARTIFACT_ID, ready=True, profile_id=PROFILE_ID,
+            )],
+        )
+
+
+class WorkerServer:
+    def __init__(
+        self, address="127.0.0.1:50051", worker_id="worker-1", worker_session=1,
+        queue_capacity=4, record_capacity=1024, execute=execute_synthetic,
+        *, retention_ns=60_000_000_000,
+    ):
+        if not valid_id(worker_id) or not 0 < worker_session < 2**64:
+            raise ValueError("invalid worker identity")
+        self.state = WorkerState(
+            worker_id, worker_session, queue_capacity, record_capacity=record_capacity,
+            retention_ns=retention_ns,
+        )
+        self._pool = ThreadPoolExecutor(max_workers=16)
+        self._server = grpc.server(
+            self._pool, maximum_concurrent_rpcs=16,
+            options=[("grpc.max_receive_message_length", 128 * 1024)],
+        )
+        rpc.add_WorkerServiceServicer_to_server(
+            WorkerService(self.state, worker_id, worker_session), self._server,
+        )
+        self.port = self._server.add_insecure_port(address)
+        if self.port == 0:
+            raise RuntimeError(f"cannot bind {address}")
+        self._thread = Thread(target=run_worker, args=(self.state, execute), name="worker-executor")
+
+    def start(self):
+        self._thread.start()
+        self._server.start()
+
+    def stop(self):
+        self.state.close()
+        self._server.stop(0).wait()
+        self._thread.join(timeout=6)
+        self._pool.shutdown(wait=True)
+        if self._thread.is_alive():
+            raise TimeoutError("executor did not stop; release any test barriers")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--address", default="127.0.0.1:50051")
+    parser.add_argument("--worker-id", default="worker-1")
+    parser.add_argument("--session", type=int, default=1)
+    parser.add_argument("--queue-capacity", type=int, default=4)
+    parser.add_argument("--record-capacity", type=int, default=1024)
+    parser.add_argument("--retention-seconds", type=int, default=60)
+    args = parser.parse_args()
+    if args.retention_seconds <= 0:
+        parser.error("--retention-seconds must be positive")
+    server = WorkerServer(
+        args.address, args.worker_id, args.session, args.queue_capacity, args.record_capacity,
+        retention_ns=args.retention_seconds * 1_000_000_000,
+    )
+    stopped = Event()
+    signal.signal(signal.SIGINT, lambda *_: stopped.set())
+    signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+    server.start()
+    address = f"{args.address.rsplit(':', 1)[0]}:{server.port}"
+    print(f"{args.worker_id} session={args.session} listening on {address}", flush=True)
+    try:
+        stopped.wait()
+    finally:
+        server.stop()
+
+
+if __name__ == "__main__":
+    main()
