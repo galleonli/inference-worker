@@ -72,9 +72,14 @@ class ComparePoliciesTests(unittest.TestCase):
 
             with output.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.DictReader(file))
+            snapshots = sorted(path.name for path in Path(directory).glob("*.prom"))
 
         configs = [row["config"] for row in rows]
         self.assertEqual(configs, ["passthrough", "fifo", "deadline-assumed"])
+        self.assertEqual(len(snapshots), 6)
+        self.assertIn("comparison-rate50-seed3-passthrough-engine-before.prom", snapshots)
+        # The fake engine keeps no histograms, so only the preemption count is known.
+        self.assertEqual({row["engine_preemptions"] for row in rows}, {"0"})
         passthrough = rows[0]
         self.assertEqual((passthrough["slots"], passthrough["queue_capacity"]), ("10", "0"))
         self.assertEqual(passthrough["success"], "10")

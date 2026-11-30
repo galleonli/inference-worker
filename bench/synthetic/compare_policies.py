@@ -9,7 +9,9 @@ transport errors is not usable: some requests never reached the policy.
 
 For llm-v1 the workers share one engine that is already running at
 --engine-url, and rows add TTFT and TPOT percentiles and the goodput of
-requests that met both SLOs.
+requests that met both SLOs. Each run then starts on an idle engine, the
+engine's /metrics is saved before and after it next to the workload, and the
+row adds the engine's own histogram percentiles for that run (engine_*).
 """
 
 import argparse
@@ -22,6 +24,7 @@ import random
 import subprocess
 import sys
 
+from bench import engine_metrics
 from bench.synthetic.replay import replay
 from bench.trace.burstgpt import (
     TraceRequest, add_workload_arguments, build_from_arguments, check_workload_arguments,
@@ -121,6 +124,11 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     content = workload_path.read_bytes()
     workload = json.loads(content)
     slots, queue_capacity = worker_limits(config, workload["count"], args)
+    if args.artifact == "llm-v1":
+        # Each run starts on an idle engine, and its engine histograms are the
+        # difference of the snapshots taken around it.
+        engine_metrics.wait_until_idle(args.engine_url)
+        engine_before = engine_metrics.fetch(args.engine_url)
     worker = subprocess.Popen(
         worker_command(config, slots, queue_capacity, args),
         cwd=ROOT, stdout=subprocess.PIPE, text=True,
@@ -137,7 +145,7 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
         worker.wait(timeout=10)
         worker.stdout.close()
     summary = report["summary"]
-    return {
+    row = {
         "config": config,
         "slots": slots,
         "queue_capacity": queue_capacity,
@@ -146,17 +154,34 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
         **{status: summary["status_counts"].get(status, 0) for status in STATUS_FIELDS},
         **summary["rejection_reasons"],
     }
+    if args.artifact == "llm-v1":
+        engine_metrics.wait_until_idle(args.engine_url)
+        engine_after = engine_metrics.fetch(args.engine_url)
+        snapshot_stem = f"{workload_path.stem}-{config}-engine"
+        workload_path.with_name(f"{snapshot_stem}-before.prom").write_text(engine_before)
+        workload_path.with_name(f"{snapshot_stem}-after.prom").write_text(engine_after)
+        row.update({
+            f"engine_{key}": value
+            for key, value in engine_metrics.summarize(engine_before, engine_after).items()
+        })
+    return row
 
 
 def summary_fields(artifact: str) -> list[str]:
     return SUMMARY_FIELDS + (LLM_SUMMARY_FIELDS if artifact == "llm-v1" else [])
 
 
+def engine_fields(artifact: str) -> list[str]:
+    if artifact != "llm-v1":
+        return []
+    return [f"engine_{field}" for field in engine_metrics.SUMMARY_FIELDS]
+
+
 def write_csv(path: Path, rows: list[dict], artifact: str) -> None:
     """Write rows with one column per rejection reason seen in any run."""
     fields = [
         "config", "slots", "queue_capacity", "rate_per_second", "seed", "workload_sha256",
-        *summary_fields(artifact), *STATUS_FIELDS,
+        *summary_fields(artifact), *STATUS_FIELDS, *engine_fields(artifact),
     ]
     reasons = set()
     for row in rows:

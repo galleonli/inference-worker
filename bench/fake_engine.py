@@ -6,13 +6,14 @@ HTTP/1.1. It refuses requests that do not use the parameters the engine
 executor relies on, so tests also check the executor's request. Prefill takes
 prefill_ns_per_prompt_token * prompt_tokens + prefill_base_ns, and each
 further token ns_per_output_token. Requests are served independently, with no
-batching, so latency does not grow with load.
+batching, so latency does not grow with load. GET /metrics reports only the
+running and waiting request gauges.
 """
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from time import sleep
 
 
@@ -35,6 +36,8 @@ class FakeEngine:
         self.first_token_gate = Event()
         self.first_token_gate.set()
         self.aborted = Event()
+        self.running = 0
+        self._running_lock = Lock()
         self._server = ThreadingHTTPServer(("127.0.0.1", port), _handler_for(self))
         self._server.daemon_threads = True
         self.port = self._server.server_address[1]
@@ -96,10 +99,32 @@ def _handler_for(engine: FakeEngine):
             self.send_header("Transfer-Encoding", "chunked")
             self.send_header("Connection", "close")
             self.end_headers()
+            with engine._running_lock:
+                engine.running += 1
             try:
                 self._stream(len(body["prompt"]), body["max_tokens"], body["model"])
             except (BrokenPipeError, ConnectionResetError):
                 engine.aborted.set()
+            finally:
+                with engine._running_lock:
+                    engine.running -= 1
+
+        def do_GET(self):
+            # Only the gauges compare_policies waits on; the fake keeps no histograms.
+            self.close_connection = True
+            if self.path != "/metrics":
+                self._send_error(404, "unknown path")
+                return
+            data = (
+                f'vllm:num_requests_running{{model_name="fake"}} {engine.running}\n'
+                'vllm:num_requests_waiting{model_name="fake"} 0\n'
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
 
         def _stream(self, prompt_tokens, output_tokens, model):
             prefill_ns = engine.prefill_ns_per_prompt_token * prompt_tokens + engine.prefill_base_ns
