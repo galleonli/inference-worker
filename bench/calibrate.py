@@ -1,52 +1,71 @@
 """Calibrate the llm-v1 latency model and the slot count against a running engine.
 
-Requests are drawn in order from one BurstGPT window, with token counts
-clamped as the llm-v1 workload builder clamps them. For each concurrency
-level the script keeps that many requests in flight (a closed loop), straight
-through the engine executor, and records every request's TTFT from sending,
-its TPOT, and its token counts. Only requests started after the first `level`
-and before the last `level` are measured, so each measured request ran with
-the engine at that concurrency throughout.
+The calibration requests come from one BurstGPT window: its served requests,
+without the failed ones, with token counts clamped as the llm-v1 workload
+builder clamps them. One set of about --measured-requests of them, spanning
+the window's whole range of prompt and output lengths, is measured at every
+concurrency level, so the levels differ only in concurrency. For each level
+the script keeps that many requests in flight (a closed loop), straight
+through the engine executor, with other window requests as fillers before and
+after the measured set, and records each measured request's TTFT from
+sending, its TPOT, and its token counts.
 
 slots is the largest level whose p99 TPOT is at most the TPOT SLO. The
 latency model is fitted by least squares to the measured requests at that
 level: TTFT = a * prompt_tokens + b, and the time from the first to the last
 token = c * (output_tokens - 1). The model file also records each level's own
-fit, the fit errors, and the median output length of the calibration requests,
-which DeadlineAware can use as its assumed output length.
+fit, the fit errors, and the median output length of the window's served
+requests, which DeadlineAware can use as its assumed output length.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 import itertools
 import json
 from pathlib import Path
+import random
 import statistics
-from threading import Event
+from threading import Event, Lock, Thread
 from time import monotonic_ns
 import uuid
 
 from bench.synthetic.compare_policies import pick_start_s
 from bench.synthetic.replay import nearest_rank
-from bench.trace.burstgpt import read_trace, select_window
+from bench.trace.burstgpt import (
+    engine_token_counts, read_trace, select_window, served_requests,
+)
 from src.worker.engine import EngineError, VllmExecutor
 from src.worker.llm import LlmResult
 from src.worker.state import Attempt, ExecutionLimits
 
 
-def token_counts(trace_path: Path, seed: int, duration_s: float, max_model_len: int):
-    """Return the window's (prompt_tokens, output_tokens) pairs, clamped for the engine."""
+def window_token_counts(trace_path: Path, seed: int, duration_s: float, max_model_len: int):
+    """Return the token counts of the window's served requests, clamped for the engine."""
     trace = read_trace(trace_path)
     window = select_window(trace, pick_start_s(trace, duration_s, seed), duration_s)
-    counts = []
-    for request in window:
-        output_tokens = min(max(request.output_tokens, 1), max_model_len - 1)
-        prompt_tokens = min(max(request.prompt_tokens, 1), max_model_len - output_tokens)
-        counts.append((prompt_tokens, output_tokens))
+    counts = [engine_token_counts(request, max_model_len) for request in served_requests(window)]
     if not counts:
-        raise ValueError("the calibration window is empty")
+        raise ValueError("the calibration window has no served requests")
     return counts
+
+
+def measured_set(counts: list[tuple[int, int]], size: int) -> list[tuple[int, int]]:
+    """Return about size requests that span the window's prompt and output lengths.
+
+    Half are evenly spaced by rank in prompt length and half by rank in output
+    length, each half including both extremes, so the set covers the whole
+    range of both. A request picked by both halves appears once. The set is in
+    a fixed shuffled order, so long requests do not run back to back.
+    """
+    half = max(2, size // 2)
+    chosen = set()
+    for key in (0, 1):
+        order = sorted(range(len(counts)), key=lambda index: counts[index][key])
+        for step in range(half):
+            chosen.add(order[round(step * (len(order) - 1) / (half - 1))])
+    pairs = [counts[index] for index in sorted(chosen)]
+    random.Random(0).shuffle(pairs)
+    return pairs
 
 
 def run_one(executor: VllmExecutor, prompt_tokens: int, output_tokens: int) -> dict:
@@ -66,15 +85,41 @@ def run_one(executor: VllmExecutor, prompt_tokens: int, output_tokens: int) -> d
     }
 
 
-def run_level(executor, counts, level: int, request_count: int) -> list[dict]:
-    """Run request_count requests with level in flight and return the measured ones."""
-    pairs = list(itertools.islice(itertools.cycle(counts), request_count))
-    with ThreadPoolExecutor(max_workers=level) as pool:
-        rows = list(pool.map(lambda pair: run_one(executor, *pair), pairs))
-    measured = rows[level:request_count - level]
-    for row in measured:
-        row["concurrency"] = level
-    return measured
+def run_level(executor, measured, fillers, level: int) -> list[dict]:
+    """Run the measured requests with level requests in flight and return their rows.
+
+    level filler requests start first, and every thread that finds no
+    measured request left runs fillers until the last measured request ends,
+    so each measured request runs with the engine at this concurrency from
+    start to finish. Fillers are not measured.
+    """
+    filler_pairs = itertools.cycle(fillers)
+    jobs = iter(
+        [(False, pair) for pair in itertools.islice(filler_pairs, level)]
+        + [(True, pair) for pair in measured]
+    )
+    lock = Lock()
+    rows = []
+
+    def work():
+        while True:
+            with lock:
+                is_measured, pair = next(jobs, (False, None))
+                if pair is None:
+                    if len(rows) == len(measured):
+                        return
+                    pair = next(filler_pairs)
+            row = run_one(executor, *pair)
+            if is_measured:
+                with lock:
+                    rows.append({**row, "concurrency": level})
+
+    threads = [Thread(target=work, name=f"calibrate-{index}") for index in range(level)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return rows
 
 
 def fit(rows: list[dict]) -> dict:
@@ -131,19 +176,22 @@ def main():
     parser.add_argument("--max-model-len", type=int, default=32768)
     parser.add_argument("--tpot-slo-ms", type=float, default=50)
     parser.add_argument(
-        "--min-requests-per-level", type=int, default=100,
-        help="each level runs max(this, 6 * level) requests and measures all but 2 * level",
+        "--measured-requests", type=int, default=100,
+        help="about this many requests, measured at every level",
     )
     args = parser.parse_args()
-    if min(args.levels) < 1 or args.min_requests_per_level < 1:
-        parser.error("levels and --min-requests-per-level must be positive")
+    if min(args.levels) < 1 or args.measured_requests < 4:
+        parser.error("levels must be positive and --measured-requests at least 4")
 
-    counts = token_counts(args.trace, args.seed, args.duration_s, args.max_model_len)
+    counts = window_token_counts(args.trace, args.seed, args.duration_s, args.max_model_len)
+    measured = measured_set(counts, args.measured_requests)
+    fillers = counts[:]
+    random.Random(1).shuffle(fillers)
     executor = VllmExecutor(args.engine_url, args.model)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     all_rows, levels = [], []
     for level in sorted(args.levels):
-        rows = run_level(executor, counts, level, max(args.min_requests_per_level, 6 * level))
+        rows = run_level(executor, measured, fillers, level)
         all_rows += rows
         levels.append(summarize_level(level, rows))
         print(json.dumps({key: value for key, value in levels[-1].items() if key != "fit"}))
@@ -159,7 +207,8 @@ def main():
         "median_output_tokens": statistics.median(output for _, output in counts),
         "calibration": {
             "trace": args.trace.name, "seed": args.seed, "duration_s": args.duration_s,
-            "window_requests": len(counts), "max_model_len": args.max_model_len,
+            "window_requests": len(counts), "measured_requests": len(measured),
+            "max_model_len": args.max_model_len,
             "tpot_slo_ms": args.tpot_slo_ms, "levels": levels,
         },
     }
