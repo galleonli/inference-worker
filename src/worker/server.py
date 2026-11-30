@@ -4,16 +4,18 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+from pathlib import Path
 import signal
 from threading import BoundedSemaphore, Event, Thread
 from time import monotonic_ns
 
 import grpc
 
+from .engine import VllmExecutor
 from .executor import execute_synthetic, run_worker
 from .generated import worker_pb2 as pb
 from .generated import worker_pb2_grpc as rpc
-from .llm import LLM_ARTIFACT_ID, LlmArtifact, decode_request
+from .llm import LLM_ARTIFACT_ID, LatencyModel, LlmArtifact, decode_request
 from .policy import BoundedFifo, DeadlineAware, WorkCapFifo
 from .state import AdmissionRejected, Attempt, WorkerClosed, WorkerState
 
@@ -323,6 +325,13 @@ def main():
     parser.add_argument("--slots", type=int, default=1)
     parser.add_argument("--policy", choices=["fifo", "work-cap", "deadline"], default="fifo")
     parser.add_argument("--max-queued-work-ms", type=int, default=1000)
+    parser.add_argument("--engine-url", help="serve llm-v1 through the vllm serve process at this URL")
+    parser.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
+    parser.add_argument("--latency-model", type=Path, help="JSON file; required with --engine-url")
+    parser.add_argument(
+        "--assumed-output-tokens", type=int,
+        help="estimate slot time with this output length instead of each request's",
+    )
     args = parser.parse_args()
     if args.retention_seconds <= 0:
         parser.error("--retention-seconds must be positive")
@@ -330,6 +339,21 @@ def main():
         parser.error("--slots must be positive")
     if args.max_queued_work_ms < 0:
         parser.error("--max-queued-work-ms must be nonnegative")
+    if (args.engine_url is None) != (args.latency_model is None):
+        parser.error("--engine-url and --latency-model go together")
+    if args.assumed_output_tokens is not None and (
+        args.engine_url is None or args.assumed_output_tokens < 1
+    ):
+        parser.error("--assumed-output-tokens must be positive and needs --engine-url")
+    llm = None
+    if args.engine_url is not None:
+        try:
+            latency_model = LatencyModel.load(args.latency_model)
+        except (OSError, ValueError) as error:
+            parser.error(f"cannot read --latency-model: {error}")
+        llm = LlmArtifact(
+            latency_model, VllmExecutor(args.engine_url, args.model), args.assumed_output_tokens,
+        )
     if args.policy == "work-cap":
         policy = WorkCapFifo(args.queue_capacity, args.max_queued_work_ms * 1_000_000)
     elif args.policy == "deadline":
@@ -339,6 +363,7 @@ def main():
     server = WorkerServer(
         args.address, args.worker_id, args.session, args.queue_capacity, args.record_capacity,
         retention_ns=args.retention_seconds * 1_000_000_000, slots=args.slots, policy=policy,
+        llm=llm,
     )
     stopped = Event()
     signal.signal(signal.SIGINT, lambda *_: stopped.set())

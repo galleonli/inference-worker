@@ -6,7 +6,7 @@ output_tokens tokens.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 
@@ -93,3 +93,14 @@ class LlmArtifact:
             self.latency_model.slot_ns(request.prompt_tokens, output_tokens),
             self.latency_model.first_token_ns(request.prompt_tokens),
         )
+
+
+@dataclass(frozen=True)
+class LlmResult:
+    """What the engine executor measured. Times are from the start of execution."""
+    first_token_ns: int
+    last_token_ns: int
+    output_tokens: int
+
+    def encode(self) -> bytes:
+        return json.dumps(asdict(self)).encode()

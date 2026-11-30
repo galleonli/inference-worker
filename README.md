@@ -23,8 +23,9 @@ from a real LLM serving trace.
   earliest-deadline-first plan keeps every queued request and the new one
   within their deadlines, otherwise `DEADLINE_INFEASIBLE`). At most `N + Q`
   requests are active. See [docs/design.md](docs/design.md).
-- **Deadlines.** Every request carries a remaining time budget. A request whose
-  deadline passes before it starts is never executed.
+- **Deadlines.** Every request carries a remaining time budget, which ends
+  when its first output is due. A request whose deadline passes before it
+  starts is never executed.
 - **Cancellation.** A request cancelled before it starts leaves the queue. Once
   execution has started, the slot stays occupied until the computation ends.
 - **Duplicate handling.** A repeated attempt ID returns the original receipt,
@@ -43,10 +44,21 @@ from a real LLM serving trace.
   its own admissions (`admission_seq <= state_seq`) and avoid counting that
   request twice when it estimates the worker's load.
 
-The executor is a callable `execute(attempt) -> bytes`. The one included here is
-synthetic: it sleeps for the duration named in the request and echoes the
-payload. It exists so that admission, queueing, and timing behavior can be
-tested deterministically without a model.
+The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served:
+
+- `synthetic-v1`: the executor sleeps for the duration named in the request
+  and echoes the payload, so admission, queueing, and timing behavior can be
+  tested deterministically without a model.
+- `llm-v1`, when the worker is started with an engine: the payload is
+  `{"prompt_tokens": int, "output_tokens": int}`, and the executor streams it
+  from a separate `vllm serve` process over `/v1/completions`. It sends a
+  prompt of exactly `prompt_tokens` token IDs and asks for exactly
+  `output_tokens` tokens (`max_tokens = min_tokens`, `ignore_eos`). The result
+  is JSON with the time to the first token, the time of the last token, and
+  the number of tokens generated. The deadline is the first-token deadline:
+  the executor closes the connection if no token has arrived by then, or when
+  the RPC ends. The worker estimates each request with a latency model,
+  `a * prompt_tokens + b` to the first token plus `c` per further token.
 
 ## Layout
 
@@ -55,6 +67,8 @@ tested deterministically without a model.
 | `src/worker/state.py` | Admission, queue, slots, cancellation, retention, and snapshots. Standard library only. |
 | `src/worker/policy.py` | Admission and queue-order policies: bounded FIFO, work-capped FIFO, deadline-aware. |
 | `src/worker/executor.py` | Execution loop and the synthetic executor. |
+| `src/worker/llm.py` | The `llm-v1` payload, result, and latency model. |
+| `src/worker/engine.py` | Streaming client of `vllm serve` that executes `llm-v1` attempts. |
 | `src/worker/server.py` | gRPC adapter: input validation, deadlines, streaming of admission and outcome. |
 | `src/worker/client.py` | Sends one request and prints the events and a snapshot. |
 | `proto/worker.proto` | The `WorkerService` interface. |
@@ -62,6 +76,7 @@ tested deterministically without a model.
 | `bench/synthetic/replay.py` | Replays a schedule against one worker and records per-request results and periodic snapshots. |
 | `bench/trace/burstgpt.py` | Builds a schedule from one window of a BurstGPT trace, rescaled to a target rate. |
 | `bench/synthetic/compare_policies.py` | Replays the same schedules under each policy and writes a CSV summary. |
+| `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
 | `docs/design.md` | Record lifecycle, invariants, sequence numbers, and policy rules. |
 | `tests/worker/`, `tests/bench/` | Unit tests and tests over real localhost gRPC connections. |
 
@@ -97,6 +112,13 @@ every policy), `--max-queued-work-ms` (default 1000; the extra work limit for
 `work-cap`), `--record-capacity` (default 1024), `--retention-seconds`
 (default 60). The RPC concurrency limits are sized from `--slots` and the
 policy's queue limit, so the policy always rejects before the transport does.
+
+To serve `llm-v1`, add `--engine-url` (for example `http://127.0.0.1:8000`),
+`--latency-model` (a JSON file with `prefill_ns_per_prompt_token`,
+`prefill_base_ns`, and `ns_per_output_token`), and optionally `--model`
+(default `Qwen/Qwen2.5-7B-Instruct`) and `--assumed-output-tokens`, which
+makes every slot estimate use that fixed output length instead of the
+request's. `bench/fake_engine.py` stands in for `vllm serve` without a GPU.
 
 The request payload is UTF-8 JSON such as `{"work_ns":10000000,"text":"hello"}`.
 `work_ns` is an integer from 0 to 5,000,000,000 and `text` is optional. Payloads
