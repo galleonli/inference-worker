@@ -35,8 +35,10 @@ message ExecuteRequest {
   uint64 expected_worker_session = 2;
   AttemptIdentity identity = 3;
   bytes payload = 4;
-  // Time the worker may spend on this attempt, counted from when it receives
-  // the request. Must be positive and at most 60 seconds.
+  // Time until the attempt's first output is due, counted from when the
+  // worker receives the request. A synthetic-v1 attempt's first output is its
+  // result; an llm-v1 attempt's is its first token. The gRPC call's own
+  // timeout bounds the whole call. Must be positive and at most 60 seconds.
   int64 remaining_budget_ns = 5;
 }
 
@@ -90,7 +92,8 @@ enum RejectionReason {
   // The attempt ID is already in use with different content.
   ATTEMPT_ID_CONFLICT = 7;
   // The deadline-aware policy predicts that accepting the attempt would make
-  // it, or an attempt already queued, finish after its deadline.
+  // it, or an attempt already queued, produce its first output after its
+  // deadline.
   // DEADLINE_EXHAUSTED instead means the deadline had passed on arrival.
   DEADLINE_INFEASIBLE = 8;
 }

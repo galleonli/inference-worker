@@ -36,7 +36,10 @@ duplicate request can still read its receipt and outcome.
 ## Deadlines and the llm-v1 artifact
 
 An attempt's deadline is when its first output is due. It is the request's
-`remaining_budget_ns` from arrival, cut short by the RPC's own timeout.
+`remaining_budget_ns` from arrival, cut short by the RPC's own timeout. The
+first output of a `synthetic-v1` attempt is its result and that of an
+`llm-v1` attempt is its first token. The RPC's own timeout bounds the whole
+call.
 
 - A `synthetic-v1` attempt's only output is its result, so the RPC handler
   waits for the outcome until the deadline and answers `DEADLINE_EXCEEDED`
