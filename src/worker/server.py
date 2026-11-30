@@ -13,6 +13,7 @@ import grpc
 from .executor import execute_synthetic, run_worker
 from .generated import worker_pb2 as pb
 from .generated import worker_pb2_grpc as rpc
+from .policy import BoundedFifo, DeadlineAware, WorkCapFifo
 from .state import AdmissionRejected, Attempt, WorkerClosed, WorkerState
 
 
@@ -214,12 +215,12 @@ class WorkerServer:
     def __init__(
         self, address="127.0.0.1:50051", worker_id="worker-1", worker_session=1,
         queue_capacity=4, record_capacity=1024, execute=execute_synthetic,
-        *, retention_ns=60_000_000_000, slots=1,
+        *, retention_ns=60_000_000_000, slots=1, policy=None,
     ):
         if not valid_id(worker_id) or not 0 < worker_session < 2**64:
             raise ValueError("invalid worker identity")
         self.state = WorkerState(
-            worker_id, worker_session, queue_capacity, slots=slots,
+            worker_id, worker_session, queue_capacity, slots=slots, policy=policy,
             record_capacity=record_capacity, retention_ns=retention_ns,
         )
         # Every admitted attempt holds its Execute stream until it ends. Three
@@ -271,14 +272,25 @@ def main():
     parser.add_argument("--record-capacity", type=int, default=1024)
     parser.add_argument("--retention-seconds", type=int, default=60)
     parser.add_argument("--slots", type=int, default=1)
+    parser.add_argument("--policy", choices=["fifo", "work-cap", "deadline"], default="fifo")
+    parser.add_argument("--max-queued-work-ms", type=int, default=1000)
     args = parser.parse_args()
     if args.retention_seconds <= 0:
         parser.error("--retention-seconds must be positive")
     if args.slots <= 0:
         parser.error("--slots must be positive")
+    if args.max_queued_work_ms < 0:
+        parser.error("--max-queued-work-ms must be nonnegative")
+    # --queue-capacity also sizes the RPC limits, so work-cap still reads it.
+    if args.policy == "work-cap":
+        policy = WorkCapFifo(args.max_queued_work_ms * 1_000_000)
+    elif args.policy == "deadline":
+        policy = DeadlineAware(args.queue_capacity)
+    else:
+        policy = BoundedFifo(args.queue_capacity)
     server = WorkerServer(
         args.address, args.worker_id, args.session, args.queue_capacity, args.record_capacity,
-        retention_ns=args.retention_seconds * 1_000_000_000, slots=args.slots,
+        retention_ns=args.retention_seconds * 1_000_000_000, slots=args.slots, policy=policy,
     )
     stopped = Event()
     signal.signal(signal.SIGINT, lambda *_: stopped.set())

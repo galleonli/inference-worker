@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from threading import Condition, Event, Lock
 from time import monotonic_ns
 
+from .policy import BoundedFifo, Load, Policy, RecordEstimate
+
 
 @dataclass(frozen=True)
 class Attempt:
@@ -68,6 +70,15 @@ class _Record:
     response_ready: Event = field(default_factory=Event)
 
 
+def _remaining_work_ns(record: _Record, now_ns: int) -> int:
+    # A reserved record has its full estimate left. A started one can reach
+    # zero while it still runs, because the estimate may be too short.
+    work = record.attempt.estimated_work_ns
+    if record.started_ns is None:
+        return work
+    return max(0, work - (now_ns - record.started_ns))
+
+
 class AdmissionRejected(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -79,11 +90,15 @@ class WorkerClosed(RuntimeError):
 
 
 class WorkerState:
-    """A fixed number of execution slots with a bounded waiting queue.
+    """A fixed number of execution slots with a waiting queue bounded by a policy.
 
     Inputs are validated by the caller. Admission reserves a free slot or
     queues the record; start() claims the earliest reserved record for
     execution. Terminal records remain for the configured retention.
+
+    The policy decides which attempts are accepted and which queued record
+    takes a freed slot. The default, BoundedFifo(queue_capacity), is the
+    original rule; queue_capacity is not used when a policy is given.
 
     Invariants, all under the lock:
     - At most `slots` records hold a slot, kept in reservation order. A slot
@@ -96,8 +111,8 @@ class WorkerState:
 
     def __init__(
         self, worker_id: str, worker_session: int, queue_capacity: int,
-        *, slots: int = 1, record_capacity: int = 1024,
-        retention_ns: int = 60_000_000_000,
+        *, slots: int = 1, policy: Policy | None = None,
+        record_capacity: int = 1024, retention_ns: int = 60_000_000_000,
     ):
         if queue_capacity < 0:
             raise ValueError("queue_capacity must be nonnegative")
@@ -107,7 +122,7 @@ class WorkerState:
             raise ValueError("retention_ns must be positive")
         self._worker_id = worker_id
         self._worker_session = worker_session
-        self._queue_capacity = queue_capacity
+        self._policy = policy if policy is not None else BoundedFifo(queue_capacity)
         self._record_capacity = record_capacity
         self._retention_ns = retention_ns
         self._state_seq = 0
@@ -155,11 +170,19 @@ class WorkerState:
                 raise AdmissionRejected("DEADLINE_EXHAUSTED")
             if attempt.estimated_work_ns < 0:
                 raise ValueError("estimated_work_ns must be nonnegative")
-            if (
-                len(self._slots) == self._slot_count
-                and len(self._queue) >= self._queue_capacity
-            ):
-                raise AdmissionRejected("OVERLOADED")
+            load = Load(
+                now_ns=now_ns,
+                free_slot_count=self._slot_count - len(self._slots),
+                slot_remaining_work_ns=[
+                    _remaining_work_ns(record, now_ns) for record in self._slots
+                ],
+                queued=self._queued_estimates(),
+            )
+            reason = self._policy.rejection(
+                load, RecordEstimate(attempt.estimated_work_ns, deadline_ns),
+            )
+            if reason is not None:
+                raise AdmissionRejected(reason)
             if len(self._attempts) >= self._record_capacity:
                 raise AdmissionRejected("METADATA_CAPACITY")
             self._state_seq += 1
@@ -286,10 +309,18 @@ class WorkerState:
             return record.outcome
 
     def _release_slot(self, record: _Record) -> None:
-        # Reserve the queue head before a new admission can take the slot.
+        # Refill the slot from the queue before a new admission can take it.
         self._slots.remove(record)
         if self._queue:
-            self._slots.append(self._queue.popleft())
+            index = self._policy.next_index(self._queued_estimates())
+            self._slots.append(self._queue[index])
+            del self._queue[index]
+
+    def _queued_estimates(self) -> list[RecordEstimate]:
+        return [
+            RecordEstimate(record.attempt.estimated_work_ns, record.deadline_ns)
+            for record in self._queue
+        ]
 
     def _retain(self, record: _Record, now_ns: int) -> None:
         # Keep the original RPC's result available through its deadline.
@@ -309,12 +340,7 @@ class WorkerState:
             self._prune(now_ns)
             # Each sample gets a new sequence, even if the queue is unchanged.
             self._state_seq += 1
-            running_work = 0
-            for record in self._slots:
-                work = record.attempt.estimated_work_ns
-                if record.started_ns is not None:
-                    work = max(0, work - (now_ns - record.started_ns))
-                running_work += work
+            running_work = sum(_remaining_work_ns(record, now_ns) for record in self._slots)
             return Snapshot(
                 worker_id=self._worker_id,
                 worker_session=self._worker_session,

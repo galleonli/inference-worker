@@ -77,7 +77,9 @@ message AdmissionReceipt {
 
 enum RejectionReason {
   REJECTION_REASON_UNSPECIFIED = 0;
-  // The execution slot is busy and the waiting queue is full.
+  // Every execution slot is held and the admission policy's queue limit is
+  // reached: queue length for bounded FIFO and deadline-aware, queued work for
+  // work-capped FIFO.
   OVERLOADED = 1;
   // The attempt record table is full.
   METADATA_CAPACITY = 2;
@@ -87,6 +89,10 @@ enum RejectionReason {
   DEADLINE_EXHAUSTED = 6;
   // The attempt ID is already in use with different content.
   ATTEMPT_ID_CONFLICT = 7;
+  // The deadline-aware policy predicts that accepting the attempt would make
+  // it, or an attempt already queued, finish after its deadline.
+  // DEADLINE_EXHAUSTED instead means the deadline had passed on arrival.
+  DEADLINE_INFEASIBLE = 8;
 }
 
 message Rejection {
@@ -130,9 +136,10 @@ message WorkerSnapshot {
   string poll_id = 4;
   // Sum of estimated work over attempts waiting in the queue.
   int64 queued_work_ns = 5;
-  // Estimated work left for the attempt holding the execution slot.
+  // Estimated work left, summed over the attempts holding execution slots.
   int64 remaining_running_work_ns = 6;
   uint32 queued_count = 7;
+  // Number of execution slots held by reserved or started attempts.
   uint32 running_count = 8;
   string execution_config_id = 9;
   string profile_bundle_id = 10;
