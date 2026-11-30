@@ -24,6 +24,11 @@ PROFILE_BUNDLE_ID = "synthetic-v1-profiles"
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_WORK_NS = 5_000_000_000
 MAX_BUDGET_NS = 60_000_000_000
+# Execute streams beyond the admitted attempts, so requests that are rejected
+# or duplicates still get an answer while the worker is full. BurstGPT
+# timestamps have one-second resolution, so after rate scaling many requests
+# arrive at the same instant; each needs its own stream to be told OVERLOADED.
+SPARE_EXECUTE_STREAMS = 64
 
 
 def valid_id(value: str) -> bool:
@@ -227,10 +232,8 @@ class WorkerServer:
         )
         # Every admitted attempt holds its Execute stream until it ends, and the
         # policy admits at most slots + policy.queue_capacity of them, so the
-        # streams cannot run out before the policy rejects. Three more streams
-        # let duplicates and rejections get answers while the worker is full.
-        # The limits never drop below those of the original single slot.
-        execute_streams = max(8, slots + policy.queue_capacity + 3)
+        # streams cannot run out before the policy rejects.
+        execute_streams = slots + policy.queue_capacity + SPARE_EXECUTE_STREAMS
         # Eight threads beyond the streams keep snapshots served while every stream waits.
         rpc_threads = execute_streams + 8
         self._pool = ThreadPoolExecutor(max_workers=rpc_threads)

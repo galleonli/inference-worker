@@ -87,10 +87,12 @@ slot is held and `queue_capacity` records wait, reject with `OVERLOADED`.
 **Execute stream limit.** Each admitted attempt keeps its Execute stream open
 until it ends, and `WorkerService` refuses streams beyond a fixed limit with
 `RESOURCE_EXHAUSTED`. `WorkerServer` sets that limit to
-`max(8, slots + policy.queue_capacity + 3)`, from the policy it runs rather
-than a separate setting. The policy therefore always rejects before the
-streams run out, and the three spare streams leave room for duplicates and
-rejections. With no policy given, `WorkerServer` builds
+`slots + policy.queue_capacity + SPARE_EXECUTE_STREAMS`, from the policy it
+runs rather than a separate setting. The policy therefore always rejects
+before the streams run out. The 64 spare streams leave room for duplicates
+and rejections: BurstGPT timestamps have one-second resolution, so a scaled
+trace delivers many requests at the same instant, and each one needs a stream
+to be told `OVERLOADED`. With no policy given, `WorkerServer` builds
 `BoundedFifo(queue_capacity)`, exactly as `WorkerState` does.
 
 **BoundedFifo(queue_capacity)**, the default. Only the common check. Freed

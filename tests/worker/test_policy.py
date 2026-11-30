@@ -244,7 +244,7 @@ class PolicyServerTests(unittest.TestCase):
 
     def test_streams_are_sized_from_the_policy_queue_capacity(self):
         release = Event()
-        policy = WorkCapFifo(queue_capacity=10, max_queued_work_ns=10**12)
+        policy = WorkCapFifo(queue_capacity=80, max_queued_work_ns=10**12)
         server = WorkerServer(
             "127.0.0.1:0", queue_capacity=0, policy=policy,
             execute=lambda attempt: execute_synthetic(attempt, release=release),
@@ -256,18 +256,19 @@ class PolicyServerTests(unittest.TestCase):
         self.addCleanup(channel.close)
         stub = rpc.WorkerServiceStub(channel)
 
-        # One slot and ten queued records fill the policy, so one of twelve
+        # One slot and 80 queued records fill the policy, so one of 82
         # concurrent streams is rejected by the policy, not by the transport.
+        # Sizing from the server's queue_capacity of 0 would allow only 65.
         streams = [
             stub.Execute(request(f"attempt-{index}", 0, 5_000_000_000), timeout=5)
-            for index in range(12)
+            for index in range(82)
         ]
         first_messages = [next(stream) for stream in streams]
         release.set()
 
         admissions = [m.admission.disposition for m in first_messages if m.HasField("admission")]
         rejections = [m.rejection.reason for m in first_messages if m.HasField("rejection")]
-        self.assertEqual(admissions, [pb.ACCEPTED] * 11)
+        self.assertEqual(admissions, [pb.ACCEPTED] * 81)
         self.assertEqual(rejections, [pb.OVERLOADED])
 
 
