@@ -1,0 +1,7 @@
+{"concurrency": 1, "measured": 98, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 43.216958, "p99_ttft_ms": 981.238885, "p50_tpot_ms": 15.960330825153376, "p99_tpot_ms": 16.5727035568}
+{"concurrency": 8, "measured": 84, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 81.039346, "p99_ttft_ms": 1039.888116, "p50_tpot_ms": 21.33973747619048, "p99_tpot_ms": 25.481723764705883}
+{"concurrency": 16, "measured": 68, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 117.975363, "p99_ttft_ms": 1393.841067, "p50_tpot_ms": 27.40534023809524, "p99_tpot_ms": 33.7294061904762}
+{"concurrency": 32, "measured": 128, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 139.449648, "p99_ttft_ms": 289.972341, "p50_tpot_ms": 40.28185933333334, "p99_tpot_ms": 46.8861348095238}
+{"concurrency": 64, "measured": 256, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 224.418249, "p99_ttft_ms": 787.449215, "p50_tpot_ms": 58.777927272727275, "p99_tpot_ms": 81.2686794375}
+{"concurrency": 128, "measured": 512, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 142.001301, "p99_ttft_ms": 735.453813, "p50_tpot_ms": 98.60743796666667, "p99_tpot_ms": 160.87284019999998}
+slots=32 fit={"prefill_ns_per_prompt_token": 514317.9273827618, "prefill_base_ns": 195163.85957327485, "ns_per_output_token": 22027294.90787203, "ttft_mape": 0.4076114069499381, "slot_time_mape": 0.3395187148186862}

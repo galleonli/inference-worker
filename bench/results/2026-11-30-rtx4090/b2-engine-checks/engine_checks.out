@@ -1,0 +1,12 @@
+== parameters and usage
+requested prompt=37 output=23 status=200 usage={'prompt_tokens': 37, 'total_tokens': 60, 'completion_tokens': 23} choice_chunks=23
+requested prompt=1000 output=200 status=200 usage={'prompt_tokens': 1000, 'total_tokens': 1200, 'completion_tokens': 200} choice_chunks=200
+requested prompt=1 output=1 status=200 usage={'prompt_tokens': 1, 'total_tokens': 2, 'completion_tokens': 1} choice_chunks=1
+requested prompt=3000 output=1 status=200 usage={'prompt_tokens': 3000, 'total_tokens': 3001, 'completion_tokens': 1} choice_chunks=1
+executor result for prompt=500 output=64: {'first_token_ns': 56781249, 'last_token_ns': 1063273913, 'output_tokens': 64}
+== running request aborted on disconnect
+running before close: 1.0
+running reached 0 after close: 0.21358958259224892 s
+== waiting requests aborted on disconnect
+after 0.30286706145852804 s: running=2.0 waiting=58.0
+running+waiting reached 0 after close: 0.2248247992247343 s; running=0.0 waiting=0.0

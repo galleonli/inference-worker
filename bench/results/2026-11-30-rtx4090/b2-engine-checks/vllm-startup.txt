@@ -1,0 +1,4 @@
+(APIServer pid=1566) INFO 11-30 14:00:37 [startup.py:38]  ▄▄ ▄█ █     █     █ ▀▄▀ █  version 0.34.0
+(APIServer pid=1566) INFO 11-30 14:00:37 [startup.py:96] non-default args: {'model_tag': 'Qwen/Qwen2.5-7B-Instruct', 'host': '127.0.0.1', 'model': 'Qwen/Qwen2.5-7B-Instruct'}
+(EngineCore pid=2014) INFO 11-30 14:03:29 [gpu_worker.py:795] Available KV cache memory: 8.0 GiB
+(EngineCore pid=2014) INFO 11-30 14:03:45 [kv_cache_utils.py:1168] GPU KV cache size: 111,616 tokens, Maximum concurrency for 32,768 tokens per request: 3.41x
