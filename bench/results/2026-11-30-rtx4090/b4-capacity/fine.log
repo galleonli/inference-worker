@@ -1,0 +1,6 @@
+passthrough rate=18 seed=52: goodput 17.79/s
+passthrough rate=20 seed=52: goodput 19.67/s
+passthrough rate=22 seed=52: goodput 21.27/s
+passthrough rate=26 seed=52: goodput 23.11/s
+passthrough rate=28 seed=52: goodput 21.68/s
+Wrote 5 rows to /root/results/b4/fine-seed52.csv
