@@ -4,15 +4,24 @@ A model-serving worker that makes its admission decisions explicit and its load
 observable. The name is a working title.
 
 A worker is one process that owns one model executor. It decides whether to
-accept each request, keeps accepted requests in a bounded queue, runs them, and
-reports its load to callers. This repository contains the worker, its gRPC
-interface, and an open-loop replay client for measuring it.
+accept each request, keeps accepted requests in a bounded queue, runs up to a
+fixed number of them at once, and reports its load to callers. This repository
+contains the worker, its gRPC interface, an open-loop replay client for
+measuring it, and a script that compares admission policies on arrivals taken
+from a real LLM serving trace.
 
 ## What the worker does
 
-- **Bounded admission.** One execution slot and a FIFO waiting queue of
-  configurable size `Q`. When the slot is busy and the queue is full, a new
-  request is rejected with `OVERLOADED` instead of waiting without limit.
+- **Execution slots.** `N` slots (default 1), each served by its own executor
+  thread. An accepted request reserves a free slot or waits in the queue, and
+  a freed slot is refilled from the queue at once.
+- **Bounded admission through a policy.** The admission policy decides which
+  requests are accepted and which queued request takes a freed slot. Three are
+  included: bounded FIFO (the default: at most `Q` waiting, otherwise
+  `OVERLOADED`), work-capped FIFO (bounds the queued estimated work), and
+  deadline-aware (accepts only if an earliest-deadline-first plan keeps every
+  queued request and the new one within their deadlines, otherwise
+  `DEADLINE_INFEASIBLE`). See [docs/design.md](docs/design.md).
 - **Deadlines.** Every request carries a remaining time budget. A request whose
   deadline passes before it starts is never executed.
 - **Cancellation.** A request cancelled before it starts leaves the queue. Once
@@ -26,8 +35,9 @@ interface, and an open-loop replay client for measuring it.
 - **Ordered load evidence.** Admission, start, finish, cancellation, and
   snapshot sampling are serialized by one lock and numbered by one counter,
   `state_seq`. A caller receives a receipt with `admission_seq` when its
-  request is admitted, and can poll a snapshot with `state_seq`, queue length,
-  queued work, and remaining running work. Because both numbers come from the
+  request is admitted, and can poll a snapshot with `state_seq`, the number of
+  held slots, queue length, queued work, and remaining running work summed
+  over the slots. Because both numbers come from the
   same counter, a caller can tell whether a snapshot already includes one of
   its own admissions (`admission_seq <= state_seq`) and avoid counting that
   request twice when it estimates the worker's load.
@@ -41,13 +51,17 @@ tested deterministically without a model.
 
 | Path | Contents |
 | --- | --- |
-| `src/worker/state.py` | Admission, queue, slot, cancellation, retention, and snapshots. Standard library only. |
+| `src/worker/state.py` | Admission, queue, slots, cancellation, retention, and snapshots. Standard library only. |
+| `src/worker/policy.py` | Admission and queue-order policies: bounded FIFO, work-capped FIFO, deadline-aware. |
 | `src/worker/executor.py` | Execution loop and the synthetic executor. |
 | `src/worker/server.py` | gRPC adapter: input validation, deadlines, streaming of admission and outcome. |
 | `src/worker/client.py` | Sends one request and prints the events and a snapshot. |
 | `proto/worker.proto` | The `WorkerService` interface. |
 | `bench/synthetic/workload.py` | Generates a repeatable arrival schedule from a seed. |
 | `bench/synthetic/replay.py` | Replays a schedule against one worker and records per-request results and periodic snapshots. |
+| `bench/trace/burstgpt.py` | Builds a schedule from one window of a BurstGPT trace, rescaled to a target rate. |
+| `bench/synthetic/compare_policies.py` | Replays the same schedules under each policy and writes a CSV summary. |
+| `docs/design.md` | Record lifecycle, invariants, sequence numbers, and policy rules. |
 | `tests/worker/`, `tests/bench/` | Unit tests and tests over real localhost gRPC connections. |
 
 ## Setup
@@ -76,8 +90,12 @@ In another terminal:
 ```
 
 The client prints the admission event, the outcome event, and a snapshot.
-Server options: `--queue-capacity` (default 4), `--record-capacity` (default
-1024), `--retention-seconds` (default 60).
+Server options: `--slots` (default 1), `--policy` (`fifo`, `work-cap`, or
+`deadline`; default `fifo`), `--queue-capacity` (default 4; the queue limit for
+`fifo` and `deadline`), `--max-queued-work-ms` (default 1000; the limit for
+`work-cap`), `--record-capacity` (default 1024), `--retention-seconds`
+(default 60). The RPC concurrency limits grow with `--slots` and
+`--queue-capacity`.
 
 The request payload is UTF-8 JSON such as `{"work_ns":10000000,"text":"hello"}`.
 `work_ns` is an integer from 0 to 5,000,000,000 and `text` is optional. Payloads
@@ -90,8 +108,11 @@ are limited to 64 KiB, IDs to 128 characters, and time budgets to 60 seconds.
 .venv/bin/python -m unittest discover -s tests/bench -v
 ```
 
-`test_state.py` and `test_retention.py` exercise the state machine directly.
-`test_server.py` and `test_replay.py` start real gRPC servers on localhost.
+`test_state.py`, `test_retention.py`, `test_slots.py`, and `test_policy.py`
+exercise the state machine and policies directly; some of their tests and
+`test_server.py`, `test_replay.py`, and `test_irregular_replay.py` start real
+gRPC servers on localhost. `test_compare_policies.py` runs a small comparison
+end to end.
 
 ## Replay a workload
 
@@ -111,8 +132,41 @@ The replay client is open-loop: it sends each request at its scheduled arrival
 time whether or not earlier requests have finished, so a slow worker cannot
 slow down the arrival process that is measuring it.
 
+A schedule may instead carry `window_ns`. Its arrivals may then be any
+nondecreasing times inside the window, and goodput is measured over
+`window_ns`.
+
+## Compare policies on a BurstGPT trace
+
+Download `data/BurstGPT_1.csv` from
+[BurstGPT](https://github.com/HPMLL/BurstGPT) into `data/`, which is not
+committed. Then:
+
+```sh
+.venv/bin/python -m bench.trace.burstgpt --trace data/BurstGPT_1.csv \
+  --output /tmp/trace.json --start-s 50000 --duration-s 3600 --rate 5
+
+.venv/bin/python -m bench.synthetic.compare_policies --trace data/BurstGPT_1.csv \
+  --output /tmp/comparison.csv --rates 2 4 8 --seeds 1 2 --duration-s 600 \
+  --slots 1 --queue-capacity 4 --max-queued-work-ms 1000
+```
+
+`burstgpt.py` keeps the arrival pattern of the chosen window and stretches it
+so the requests arrive at `--rate` per second on average. Each request's work
+is `prompt_tokens * ns_per_prompt_token + output_tokens * ns_per_output_token`,
+capped at the synthetic executor's 5 s limit. The two costs are placeholders
+until they are measured on a GPU, and both are written into the schedule.
+
+`compare_policies.py` writes one schedule per rate and seed next to the CSV,
+with the seed choosing the trace window, and replays it under each policy
+against a fresh worker process. Rows for the same rate and seed have the same
+`workload_sha256`.
+
 ## Status
 
-The worker currently runs the synthetic executor with one execution slot. Not
-yet implemented: a real model executor, more than one concurrent execution, and
-admission policies other than bounded FIFO.
+The worker runs the synthetic executor with a configurable number of
+execution slots and three admission policies, and the comparison script
+replays BurstGPT arrivals under each of them. Its numbers come from the
+synthetic executor and placeholder per-token costs, so they show how the
+policies behave, not how a real model would perform. Not yet implemented: a
+real model executor and per-token costs measured on a GPU.
