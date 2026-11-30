@@ -190,10 +190,12 @@ and both are written into the schedule.
 
 With `--artifact llm-v1`, the token counts go to a real engine. Each request's
 deadline is its first-token deadline, arrival plus `--ttft-slo-ms` (default
-2000), and `--timeout-ms` (default 300000) bounds the whole request. Requests
-with no output tokens get one, and prompts are shortened so prompt plus output
-fits `--max-model-len` (default 32768); the count of such requests is written
-into the schedule as `adjusted_token_count`.
+2000), and `--timeout-ms` (default 300000) bounds the whole request. Trace
+rows with no output tokens are requests that failed in the trace, so they are
+left out before the arrivals are scaled; the schedule records how many as
+`failed_request_count`. Prompts are shortened so prompt plus output fits
+`--max-model-len` (default 32768), and an empty prompt gets one token; the
+count of such requests is written into the schedule as `adjusted_token_count`.
 
 `compare_policies.py` writes one schedule per rate and seed next to the CSV,
 with the seed choosing the trace window, and replays it under each

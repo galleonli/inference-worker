@@ -133,13 +133,24 @@ class LlmWorkloadTests(unittest.TestCase):
         )
 
     def test_token_counts_are_clamped_to_what_the_engine_can_serve(self):
-        window = [TraceRequest(0, 50, 0), TraceRequest(1, 4000, 200), TraceRequest(2, 10, 10)]
+        window = [TraceRequest(0, 0, 5), TraceRequest(1, 4000, 200), TraceRequest(2, 10, 10)]
 
         workload = build_llm(window, max_model_len=4096)
 
         tokens = [(r["prompt_tokens"], r["output_tokens"]) for r in workload["requests"]]
-        self.assertEqual(tokens, [(50, 1), (3896, 200), (10, 10)])
+        self.assertEqual(tokens, [(1, 5), (3896, 200), (10, 10)])
         self.assertEqual(workload["adjusted_token_count"], 2)
+
+    def test_failed_requests_are_left_out_before_scaling(self):
+        window = [TraceRequest(0, 50, 0), TraceRequest(1, 40, 7), TraceRequest(3, 10, 0),
+                  TraceRequest(4, 10, 10)]
+
+        workload = build_llm(window, duration_s=5, rate_per_second=1)
+
+        self.assertEqual(workload["failed_request_count"], 2)
+        self.assertEqual(workload["count"], 2)
+        self.assertEqual(workload["window_ns"], 2_000_000_000)
+        self.assertEqual([r["output_tokens"] for r in workload["requests"]], [7, 10])
 
     def test_llm_workload_passes_replay_validation(self):
         workload = build_llm([TraceRequest(timestamp_s, 50, 5) for timestamp_s in (0, 0, 3, 9)])

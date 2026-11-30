@@ -129,27 +129,45 @@ def build_workload(
     }
 
 
+def served_requests(window: list[TraceRequest]) -> list[TraceRequest]:
+    """Return the requests the trace served, leaving out failed ones (no output tokens)."""
+    return [request for request in window if request.output_tokens > 0]
+
+
+def engine_token_counts(request: TraceRequest, max_model_len: int) -> tuple[int, int]:
+    """Return (prompt_tokens, output_tokens) clamped to what the engine can serve.
+
+    The engine needs a nonempty prompt and fits at most max_model_len tokens,
+    so the output is capped at max_model_len - 1 and the prompt is shortened.
+    """
+    output_tokens = min(request.output_tokens, max_model_len - 1)
+    prompt_tokens = min(max(request.prompt_tokens, 1), max_model_len - output_tokens)
+    return prompt_tokens, output_tokens
+
+
 def build_llm_workload(
     window: list[TraceRequest], *, start_s: float, duration_s: float,
     rate_per_second: float, ttft_slo_ms: int, tpot_slo_ms: int, timeout_ms: int,
     max_model_len: int,
 ) -> dict:
-    """Return an llm-v1 workload with arrivals from the window.
+    """Return an llm-v1 workload with arrivals from the window's served requests.
 
-    Each request's deadline_ns is its first-token deadline, arrival plus the
-    TTFT SLO, and finish_deadline_ns bounds the whole RPC. The engine needs at
-    least one output token and fits at most max_model_len tokens, so token
-    counts outside that are clamped and counted in adjusted_token_count.
-    Raises ValueError for an empty window.
+    Rows with no output tokens are requests that failed in the trace; they
+    are left out before arrivals are scaled and counted in
+    failed_request_count. Each request's deadline_ns is its first-token
+    deadline, arrival plus the TTFT SLO, and finish_deadline_ns bounds the
+    whole RPC. Token counts the engine cannot serve are clamped (see
+    engine_token_counts) and counted in adjusted_token_count. Raises
+    ValueError if the window has no served request.
     """
-    window_ns, arrivals_ns = scale_arrivals(window, start_s, duration_s, rate_per_second)
+    served = served_requests(window)
+    window_ns, arrivals_ns = scale_arrivals(served, start_s, duration_s, rate_per_second)
     ttft_slo_ns = ttft_slo_ms * 1_000_000
     timeout_ns = timeout_ms * 1_000_000
     requests = []
     adjusted_token_count = 0
-    for index, (request, arrival_ns) in enumerate(zip(window, arrivals_ns)):
-        output_tokens = min(max(request.output_tokens, 1), max_model_len - 1)
-        prompt_tokens = min(max(request.prompt_tokens, 1), max_model_len - output_tokens)
+    for index, (request, arrival_ns) in enumerate(zip(served, arrivals_ns)):
+        prompt_tokens, output_tokens = engine_token_counts(request, max_model_len)
         if (prompt_tokens, output_tokens) != (request.prompt_tokens, request.output_tokens):
             adjusted_token_count += 1
         requests.append({
@@ -173,6 +191,7 @@ def build_llm_workload(
         "tpot_slo_ns": tpot_slo_ms * 1_000_000,
         "timeout_ns": timeout_ns,
         "max_model_len": max_model_len,
+        "failed_request_count": len(window) - len(served),
         "adjusted_token_count": adjusted_token_count,
         "requests": requests,
     }
@@ -244,7 +263,10 @@ def main():
         parser.error(f"cannot build workload: {error}")
     args.output.write_text(json.dumps(workload, indent=2) + "\n", encoding="utf-8")
     if args.artifact == "llm-v1":
-        adjusted = f"{workload['adjusted_token_count']} with clamped token counts"
+        adjusted = (
+            f"{workload['failed_request_count']} failed requests left out, "
+            f"{workload['adjusted_token_count']} with clamped token counts"
+        )
     else:
         adjusted = f"{workload['capped_work_count']} capped at {MAX_WORK_NS} ns of work"
     print(f"Wrote {workload['count']} requests to {args.output}; {adjusted}")
