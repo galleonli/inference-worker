@@ -1,6 +1,7 @@
 import unittest
 
-from bench.engine_metrics import quantile, run_buckets, summarize
+from bench.engine_metrics import WaitingSampler, quantile, run_buckets, summarize
+from bench.fake_engine import FakeEngine
 
 
 def snapshot(ttft_buckets, preemptions=0):
@@ -41,6 +42,26 @@ class EngineMetricsTests(unittest.TestCase):
         self.assertAlmostEqual(summary["time_to_first_token_p50_ms"], 550)
         self.assertEqual(summary["preemptions"], 3)
         self.assertIsNone(summary["inter_token_latency_p50_ms"])
+
+    def test_summary_counts_engine_admission_rejections(self):
+        line = 'vllm:admission_rejections_total{{model_name="m",reason="{}"}} {}\n'
+        before = line.format("max_num_queued_reqs", 1) + line.format("max_num_queued_tokens", 0)
+        after = line.format("max_num_queued_reqs", 4) + line.format("max_num_queued_tokens", 2)
+
+        self.assertEqual(summarize(before, after)["admission_rejections"], 5)
+
+
+class WaitingSamplerTests(unittest.TestCase):
+    def test_sampler_reports_the_largest_waiting_count(self):
+        engine = FakeEngine()
+        engine.start()
+        self.addCleanup(engine.stop)
+        engine.waiting = 3
+
+        with WaitingSampler(engine.url) as sampler:
+            pass
+
+        self.assertEqual(sampler.summary(), {"max_waiting": 3, "waiting_sample_share": 1.0})
 
 
 if __name__ == "__main__":

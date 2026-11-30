@@ -92,7 +92,8 @@ def measure(workload_path: Path, engine_url: str, model: str, latency_model: Pat
     executor = VllmExecutor(engine_url, model)
     direct = summarize_direct(workload, asyncio.run(replay_direct(workload, executor)))
     worker_args = argparse.Namespace(
-        artifact=LLM, engine_url=engine_url, model=model, latency_model=latency_model,
+        artifact=LLM, engine_url=engine_url, engine_label="", model=model,
+        latency_model=latency_model,
         max_queued_work_ms=1000, retention_seconds=60,
         # Room for a record per request, even if every one is still retained.
         record_capacity=workload["count"],

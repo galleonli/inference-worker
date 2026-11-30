@@ -13,6 +13,7 @@ vllm:inter_token_latency_seconds counts every gap separately.
 import argparse
 import http.client
 from pathlib import Path
+from threading import Event, Thread
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 
@@ -20,12 +21,13 @@ from urllib.parse import urlsplit
 ENGINE_METRICS = (
     "vllm:time_to_first_token_seconds", "vllm:inter_token_latency_seconds",
     "vllm:request_time_per_output_token_seconds", "vllm:request_queue_time_seconds",
-    "vllm:num_preemptions_total", "vllm:request_success_total",
-    "vllm:num_requests_running", "vllm:num_requests_waiting",
+    "vllm:num_preemptions_total", "vllm:admission_rejections_total",
+    "vllm:request_success_total", "vllm:num_requests_running", "vllm:num_requests_waiting",
 )
 HISTOGRAMS = ENGINE_METRICS[:4]
 IDLE_TIMEOUT_S = 60
 IDLE_POLL_S = 0.2
+WAITING_SAMPLE_INTERVAL_S = 0.5
 
 
 def fetch(engine_url: str) -> str:
@@ -111,7 +113,7 @@ def _short_name(histogram: str) -> str:
 SUMMARY_FIELDS = [
     f"{_short_name(name)}_{statistic}" for name in HISTOGRAMS
     for statistic in ("count", "p50_ms", "p95_ms", "p99_ms")
-] + ["preemptions"]
+] + ["preemptions", "admission_rejections"]
 
 
 def summarize(before: str, after: str) -> dict:
@@ -124,10 +126,54 @@ def summarize(before: str, after: str) -> dict:
         for percent in (50, 95, 99):
             value = quantile(cumulative, percent / 100)
             summary[f"{short}_p{percent}_ms"] = None if value is None else value * 1000
-    summary["preemptions"] = (
-        total(after, "vllm:num_preemptions_total") - total(before, "vllm:num_preemptions_total")
-    )
+    for field, name in (
+        ("preemptions", "vllm:num_preemptions_total"),
+        # Requests the engine answered with HTTP 503 because of its queue limits.
+        ("admission_rejections", "vllm:admission_rejections_total"),
+    ):
+        summary[field] = total(after, name) - total(before, name)
     return summary
+
+
+class WaitingSampler:
+    """Samples the engine's waiting-request gauge on a background thread.
+
+    Use it as a context manager around a run. It samples once on entry, every
+    WAITING_SAMPLE_INTERVAL_S, and once on exit. A request the engine has just
+    received counts as waiting until its next scheduling step, so a few
+    samples above zero do not by themselves mean requests queued in the
+    engine.
+    """
+
+    def __init__(self, engine_url: str):
+        self._engine_url = engine_url
+        self._stop = Event()
+        self._thread = Thread(target=self._run, name="engine-waiting-sampler", daemon=True)
+        self.samples = []
+
+    def __enter__(self) -> "WaitingSampler":
+        self._sample()
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self._stop.set()
+        self._thread.join()
+        self._sample()
+
+    def _run(self) -> None:
+        while not self._stop.wait(WAITING_SAMPLE_INTERVAL_S):
+            self._sample()
+
+    def _sample(self) -> None:
+        self.samples.append(total(fetch(self._engine_url), "vllm:num_requests_waiting"))
+
+    def summary(self) -> dict:
+        """Return the largest waiting count seen and the share of samples above zero."""
+        return {
+            "max_waiting": max(self.samples),
+            "waiting_sample_share": sum(sample > 0 for sample in self.samples) / len(self.samples),
+        }
 
 
 def main():

@@ -11,7 +11,8 @@ For llm-v1 the workers share one engine that is already running at
 --engine-url, and rows add TTFT and TPOT percentiles and the goodput of
 requests that met both SLOs. Each run then starts on an idle engine, the
 engine's /metrics is saved before and after it next to the workload, and the
-row adds the engine's own histogram percentiles for that run (engine_*).
+row adds the engine's own histogram percentiles, preemptions, HTTP 503
+admission rejections, and sampled waiting requests for that run (engine_*).
 """
 
 import argparse
@@ -139,7 +140,11 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
         if not ready_line:
             raise RuntimeError(f"the {config} Worker exited before listening")
         address = ready_line.split()[-1]
-        report = asyncio.run(replay(workload, address))
+        if args.artifact == "llm-v1":
+            with engine_metrics.WaitingSampler(args.engine_url) as waiting:
+                report = asyncio.run(replay(workload, address))
+        else:
+            report = asyncio.run(replay(workload, address))
     finally:
         worker.terminate()
         worker.wait(timeout=10)
@@ -147,8 +152,10 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     summary = report["summary"]
     row = {
         "config": config,
+        "engine": args.engine_label,
         "slots": slots,
         "queue_capacity": queue_capacity,
+        "max_queued_work_ms": args.max_queued_work_ms,
         "workload_sha256": hashlib.sha256(content).hexdigest(),
         **{field: summary[field] for field in summary_fields(args.artifact)},
         **{status: summary["status_counts"].get(status, 0) for status in STATUS_FIELDS},
@@ -160,10 +167,10 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
         snapshot_stem = f"{workload_path.stem}-{config}-engine"
         workload_path.with_name(f"{snapshot_stem}-before.prom").write_text(engine_before)
         workload_path.with_name(f"{snapshot_stem}-after.prom").write_text(engine_after)
-        row.update({
-            f"engine_{key}": value
-            for key, value in engine_metrics.summarize(engine_before, engine_after).items()
-        })
+        engine_summary = {
+            **engine_metrics.summarize(engine_before, engine_after), **waiting.summary(),
+        }
+        row.update({f"engine_{key}": value for key, value in engine_summary.items()})
     return row
 
 
@@ -174,13 +181,15 @@ def summary_fields(artifact: str) -> list[str]:
 def engine_fields(artifact: str) -> list[str]:
     if artifact != "llm-v1":
         return []
-    return [f"engine_{field}" for field in engine_metrics.SUMMARY_FIELDS]
+    fields = [*engine_metrics.SUMMARY_FIELDS, "max_waiting", "waiting_sample_share"]
+    return [f"engine_{field}" for field in fields]
 
 
 def write_csv(path: Path, rows: list[dict], artifact: str) -> None:
     """Write rows with one column per rejection reason seen in any run."""
     fields = [
-        "config", "slots", "queue_capacity", "rate_per_second", "seed", "workload_sha256",
+        "config", "engine", "slots", "queue_capacity", "max_queued_work_ms",
+        "rate_per_second", "seed", "workload_sha256",
         *summary_fields(artifact), *STATUS_FIELDS, *engine_fields(artifact),
     ]
     reasons = set()
@@ -211,6 +220,10 @@ def parse_arguments() -> argparse.Namespace:
     add_workload_arguments(parser)
     engine = parser.add_argument_group("llm-v1 engine")
     engine.add_argument("--engine-url", help="a vllm serve process that is already running")
+    engine.add_argument(
+        "--engine-label", default="",
+        help="written into each row to name how the engine was launched",
+    )
     engine.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     engine.add_argument("--latency-model", type=Path)
     engine.add_argument("--assumed-output-tokens", type=int, help="for deadline-assumed")

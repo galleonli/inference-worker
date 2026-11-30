@@ -37,6 +37,7 @@ class FakeEngine:
         self.first_token_gate.set()
         self.aborted = Event()
         self.running = 0
+        self.waiting = 0
         self._running_lock = Lock()
         self._server = ThreadingHTTPServer(("127.0.0.1", port), _handler_for(self))
         self._server.daemon_threads = True
@@ -110,14 +111,15 @@ def _handler_for(engine: FakeEngine):
                     engine.running -= 1
 
         def do_GET(self):
-            # Only the gauges compare_policies waits on; the fake keeps no histograms.
+            # Only the gauges compare_policies reads; the fake keeps no histograms.
+            # waiting is a test hook, since requests here never wait.
             self.close_connection = True
             if self.path != "/metrics":
                 self._send_error(404, "unknown path")
                 return
             data = (
                 f'vllm:num_requests_running{{model_name="fake"}} {engine.running}\n'
-                'vllm:num_requests_waiting{model_name="fake"} 0\n'
+                f'vllm:num_requests_waiting{{model_name="fake"}} {engine.waiting}\n'
             ).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")

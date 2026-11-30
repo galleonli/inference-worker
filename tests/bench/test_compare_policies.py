@@ -65,7 +65,7 @@ class ComparePoliciesTests(unittest.TestCase):
                 "--artifact", "llm-v1", "--engine-url", engine.url,
                 "--latency-model", str(latency_model), "--assumed-output-tokens", "2",
                 "--configs", "passthrough", "fifo", "deadline-assumed",
-                "--record-capacity", "64", "--retention-seconds", "5",
+                "--record-capacity", "64", "--retention-seconds", "5", "--engine-label", "fake",
             ]
 
             subprocess.run(command, cwd=ROOT, check=True, capture_output=True, timeout=60)
@@ -80,6 +80,8 @@ class ComparePoliciesTests(unittest.TestCase):
         self.assertIn("comparison-rate50-seed3-passthrough-engine-before.prom", snapshots)
         # The fake engine keeps no histograms, so only the preemption count is known.
         self.assertEqual({row["engine_preemptions"] for row in rows}, {"0"})
+        self.assertEqual({row["engine_max_waiting"] for row in rows}, {"0.0"})
+        self.assertEqual({row["engine"] for row in rows}, {"fake"})
         passthrough = rows[0]
         self.assertEqual((passthrough["slots"], passthrough["queue_capacity"]), ("10", "0"))
         self.assertEqual(passthrough["success"], "10")
