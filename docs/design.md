@@ -50,6 +50,10 @@ call.
   closes the engine connection if no token has arrived by the deadline or
   once the RPC ends. After the first token only the RPC's own timeout bounds
   the attempt, so the handler waits for the outcome until that timeout.
+  When the first token arrives, the executor calls the limits'
+  `first_output`, and the state records the time on the record under the
+  lock. From then on the record counts as decoding in the load that
+  admission gives the policy.
 
 In both cases a record whose deadline passes before `start()` is cancelled
 without running, and a stopped engine stream ends as a failed outcome, which
@@ -106,8 +110,11 @@ expired-deadline, and work checks, and before the record table check.
 
 `load` holds the current time, the number of free slots, the remaining
 estimated work of each held slot, and the queued records' estimated work and
-deadlines in acceptance order. `candidate` is the new attempt's estimate and
-deadline.
+deadlines in acceptance order. For `llm-v1` it also holds
+`pending_prompt_tokens`, the prompt tokens of every active record without a
+first output, queued or holding a slot, and `decoding_count`, the records
+holding a slot that have their first output. `candidate` is the new attempt's
+estimate, deadline and prompt length.
 
 Every policy has a `queue_capacity` and starts with the same check: if every
 slot is held and `queue_capacity` records wait, reject with `OVERLOADED`.
@@ -152,3 +159,49 @@ record with the earliest deadline, ties to the oldest, which is the order
 the plan assumed. `DEADLINE_INFEASIBLE` is a prediction from estimates;
 `DEADLINE_EXHAUSTED` means the deadline had already passed when the request
 arrived.
+
+**TokenBudgetDeadline(queue_capacity, step_model, tokens_per_step)**, for
+`llm-v1` only. It models the engine rather than the worker's slots, so it is
+meant for a worker whose slots match the engine's `--max-num-seqs` and an
+engine started with `--max-num-batched-tokens tokens_per_step`. After the
+common check:
+
+1. `prefill_room = tokens_per_step - decoding_count`, the budget each engine
+   step has left for prompts after one decode token per decoding record. If
+   it is not positive, reject with `DEADLINE_INFEASIBLE`.
+2. The candidate's first token comes after
+   `steps = ceil((pending_prompt_tokens + candidate prompt) / prefill_room)`
+   steps, each lasting `step_model.step_ns(decoding_count, prefill_room)`.
+3. Reject with `DEADLINE_INFEASIBLE` if the candidate has a deadline and
+   `now + steps * step` is after it.
+
+Freed slots go to the oldest queued record: the engine prefills in arrival
+order, and the worker's queue is used only once every slot is held.
+
+**The step model.** `StepModel` says how long one engine step takes:
+`step_base_ns + ns_per_decoding_sequence * decoding records +
+ns_per_prefill_token * prompt tokens`. `bench/step_model.py` fits it on an
+engine started with default flags: the decode terms from the TPOT of N
+requests decoding together, the prefill term from the slope of a lone
+request's TTFT against its prompt length. It also derives the budget
+`tokens_per_step = floor((0.9 * TPOT SLO - step_base_ns) / max(per-token
+costs))`, the most tokens a step can hold and still finish within 90% of the
+TPOT SLO. The idea of a fixed token budget per step, sized so that a step
+never stalls the decoding requests, comes from Sarathi-Serve (Agrawal et al.,
+"Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve",
+OSDI 2024).
+
+**Known limits of the token-budget policy.**
+
+- The budget is static. The engine's `--max-num-batched-tokens` is fixed when
+  it starts, so the budget cannot shrink when many requests decode or grow
+  when few do. Adjusting it with the load would mean changing the engine.
+- The prediction assumes the engine prefills prompts in arrival order and
+  fills every step's budget. `pending_prompt_tokens` counts a prompt in full
+  until its first token, even when part of it is already prefilled, so the
+  prediction errs late and the policy errs towards rejecting.
+- The decoding count is taken at admission. Records that finish or start
+  decoding while the candidate waits change the real step time.
+- Only `llm-v1` records have prompt tokens. The command line accepts the
+  policy only with an engine, but such a worker still accepts `synthetic-v1`
+  requests, and admitting one fails because it has no prompt length.
