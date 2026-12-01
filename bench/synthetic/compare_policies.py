@@ -13,6 +13,8 @@ requests that met both SLOs. Each run then starts on an idle engine, the
 engine's /metrics is saved before and after it next to the workload, and the
 row adds the engine's own histogram percentiles, preemptions, HTTP 503
 admission rejections, and sampled waiting requests for that run (engine_*).
+The token-budget configurations also save the Worker's prediction log next to
+the workload.
 """
 
 import argparse
@@ -34,10 +36,12 @@ from bench.trace.burstgpt import (
 
 
 ROOT = Path(__file__).resolve().parents[2]
-# Each configuration is a worker policy, optionally with a fixed assumed output length.
+# Each configuration is a worker policy, optionally with a fixed assumed
+# output length (deadline-assumed) or with calibration (token-budget-calibrated).
 CONFIG_POLICIES = {
     "passthrough": "fifo", "fifo": "fifo", "work-cap": "work-cap", "deadline": "deadline",
     "deadline-assumed": "deadline", "token-budget": "token-budget",
+    "token-budget-calibrated": "token-budget",
 }
 SUMMARY_FIELDS = [
     "request_count", "goodput_per_second", "p95_success_latency_ms",
@@ -96,8 +100,12 @@ def worker_limits(config: str, request_count: int, args: argparse.Namespace) -> 
 
 def worker_command(
     config: str, slots: int, queue_capacity: int, args: argparse.Namespace,
+    prediction_log: Path | None = None,
 ) -> list[str]:
-    """Return the command that starts a Worker for one configuration."""
+    """Return the command that starts a Worker for one configuration.
+
+    prediction_log is the file a token-budget Worker logs its predictions to.
+    """
     command = [
         sys.executable, "-m", "src.worker.server", "--address", "127.0.0.1:0",
         "--slots", str(slots), "--queue-capacity", str(queue_capacity),
@@ -113,10 +121,13 @@ def worker_command(
         ]
     if config == "deadline-assumed":
         command += ["--assumed-output-tokens", str(args.assumed_output_tokens)]
-    if config == "token-budget":
+    if CONFIG_POLICIES[config] == "token-budget":
         command += [
             "--step-model", str(args.step_model), "--tokens-per-step", str(args.tokens_per_step),
+            "--prediction-log", str(prediction_log),
         ]
+    if config == "token-budget-calibrated":
+        command.append("--calibrate")
     return command
 
 
@@ -129,13 +140,14 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     content = workload_path.read_bytes()
     workload = json.loads(content)
     slots, queue_capacity = worker_limits(config, workload["count"], args)
+    prediction_log = workload_path.with_name(f"{workload_path.stem}-{config}-predictions.csv")
     if args.artifact == "llm-v1":
         # Each run starts on an idle engine, and its engine histograms are the
         # difference of the snapshots taken around it.
         engine_metrics.wait_until_idle(args.engine_url)
         engine_before = engine_metrics.fetch(args.engine_url)
     worker = subprocess.Popen(
-        worker_command(config, slots, queue_capacity, args),
+        worker_command(config, slots, queue_capacity, args, prediction_log),
         cwd=ROOT, stdout=subprocess.PIPE, text=True,
     )
     try:
@@ -261,7 +273,7 @@ def parse_arguments() -> argparse.Namespace:
         args.artifact != "llm-v1" or args.assumed_output_tokens is None
     ):
         parser.error("deadline-assumed needs llm-v1 and --assumed-output-tokens")
-    if "token-budget" in args.configs and (
+    if {"token-budget", "token-budget-calibrated"} & set(args.configs) and (
         args.artifact != "llm-v1" or args.step_model is None or args.tokens_per_step is None
     ):
         parser.error("token-budget needs llm-v1, --step-model and --tokens-per-step")

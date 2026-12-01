@@ -101,7 +101,7 @@ class ComparePoliciesTests(unittest.TestCase):
             self.assertNotEqual(row["p50_ttft_ms"], "")
         self.assertEqual(len(engine.requests), sum(int(row["success"]) for row in rows))
 
-    def test_token_budget_worker_serves_requests_that_fit_the_budget(self):
+    def test_token_budget_workers_serve_requests_that_fit_the_budget_and_log_predictions(self):
         engine = FakeEngine(ns_per_output_token=1_000_000)
         engine.start()
         self.addCleanup(engine.stop)
@@ -126,7 +126,8 @@ class ComparePoliciesTests(unittest.TestCase):
                 "--trace", str(trace), "--output", str(output),
                 "--duration-s", "10", "--rates", "50", "--seeds", "3",
                 "--artifact", "llm-v1", "--engine-url", engine.url,
-                "--latency-model", str(latency_model), "--configs", "token-budget",
+                "--latency-model", str(latency_model),
+                "--configs", "token-budget", "token-budget-calibrated",
                 "--step-model", str(step_model), "--tokens-per-step", "256",
                 "--slots", "4", "--queue-capacity", "16", "--record-capacity", "64",
             ]
@@ -135,9 +136,20 @@ class ComparePoliciesTests(unittest.TestCase):
 
             with output.open(newline="", encoding="utf-8") as file:
                 rows = list(csv.DictReader(file))
+            predictions = {}
+            for config in ("token-budget", "token-budget-calibrated"):
+                path = Path(directory) / f"comparison-rate50-seed3-{config}-predictions.csv"
+                with path.open(newline="", encoding="utf-8") as file:
+                    predictions[config] = list(csv.DictReader(file))
 
-        self.assertEqual([row["config"] for row in rows], ["token-budget"])
-        self.assertEqual(rows[0]["success"], "10")
+        self.assertEqual(
+            [row["config"] for row in rows], ["token-budget", "token-budget-calibrated"],
+        )
+        self.assertEqual([row["success"] for row in rows], ["10", "10"])
+        for logged in predictions.values():
+            self.assertEqual(len(logged), 10)
+            self.assertEqual({row["ending"] for row in logged}, {"completed"})
+            self.assertTrue(all(row["actual_wait_ns"] != "" for row in logged))
 
 
 if __name__ == "__main__":
