@@ -16,12 +16,14 @@ from a real LLM serving trace.
   thread. An accepted request reserves a free slot or waits in the queue, and
   a freed slot is refilled from the queue at once.
 - **Bounded admission through a policy.** The admission policy decides which
-  requests are accepted and which queued request takes a freed slot. Three are
+  requests are accepted and which queued request takes a freed slot. Four are
   included, and each rejects with `OVERLOADED` once `Q` requests wait:
   bounded FIFO (the default), work-capped FIFO (also bounds the queued
-  estimated work), and deadline-aware (also accepts only if an
+  estimated work), deadline-aware (also accepts only if an
   earliest-deadline-first plan keeps every queued request and the new one
-  within their deadlines, otherwise `DEADLINE_INFEASIBLE`). At most `N + Q`
+  within their deadlines, otherwise `DEADLINE_INFEASIBLE`), and token-budget,
+  for `llm-v1` only (also accepts only if an engine that runs a fixed number of
+  tokens per step can prefill the new prompt by its deadline). At most `N + Q`
   requests are active. See [docs/design.md](docs/design.md).
 - **Deadlines.** Every request carries a remaining time budget, which ends
   when its first output is due. A request whose deadline passes before it
@@ -65,7 +67,8 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | Path | Contents |
 | --- | --- |
 | `src/worker/state.py` | Admission, queue, slots, cancellation, retention, and snapshots. Standard library only. |
-| `src/worker/policy.py` | Admission and queue-order policies: bounded FIFO, work-capped FIFO, deadline-aware. |
+| `src/worker/policy.py` | Admission and queue-order policies: bounded FIFO, work-capped FIFO, deadline-aware, token-budget. |
+| `src/worker/step_model.py` | How long one engine step takes, for the token-budget policy. |
 | `src/worker/executor.py` | Execution loop and the synthetic executor. |
 | `src/worker/llm.py` | The `llm-v1` payload, result, and latency model. |
 | `src/worker/engine.py` | Streaming client of `vllm serve` that executes `llm-v1` attempts. |
@@ -78,6 +81,7 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `bench/synthetic/compare_policies.py` | Replays the same schedules under each policy and writes a CSV summary. |
 | `bench/synthetic/overhead.py` | Replays one llm-v1 schedule straight to the engine and through a passthrough worker, and compares TTFT and TPOT. |
 | `bench/calibrate.py` | Fits the `llm-v1` latency model and picks the slot count on a real engine. |
+| `bench/step_model.py` | Fits the engine step model and derives the token budget per step on a real engine. |
 | `bench/engine_metrics.py` | Reads vLLM's `/metrics` before and after a run and summarizes the difference. |
 | `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
 | `bench/results/` | Measured results, one directory per machine and date, each with its own README. |
@@ -110,11 +114,13 @@ In another terminal:
 ```
 
 The client prints the admission event, the outcome event, and a snapshot.
-Server options: `--slots` (default 1), `--policy` (`fifo`, `work-cap`, or
-`deadline`; default `fifo`), `--queue-capacity` (default 4; the queue limit for
-every policy), `--max-queued-work-ms` (default 1000; the extra work limit for
-`work-cap`), `--record-capacity` (default 1024), `--retention-seconds`
-(default 60). The RPC concurrency limits are sized from `--slots` and the
+Server options: `--slots` (default 1), `--policy` (`fifo`, `work-cap`,
+`deadline`, or `token-budget`; default `fifo`), `--queue-capacity` (default 4;
+the queue limit for every policy), `--max-queued-work-ms` (default 1000; the
+extra work limit for `work-cap`), `--record-capacity` (default 1024),
+`--retention-seconds` (default 60). `token-budget` also needs `--step-model`
+(a JSON file from `bench/step_model.py`) and `--tokens-per-step` (the engine's
+`--max-num-batched-tokens`), and serves only `llm-v1`. The RPC concurrency limits are sized from `--slots` and the
 policy's queue limit, so the policy always rejects before the transport does.
 
 To serve `llm-v1`, add `--engine-url` (for example `http://127.0.0.1:8000`),
@@ -261,6 +267,23 @@ whose p99 TPOT stays within `--tpot-slo-ms`:
 .venv/bin/python -m bench.calibrate --trace data/BurstGPT_1.csv --output-dir /tmp/calibration \
   --engine-url http://127.0.0.1:8000 --seed 114 --levels 1 8 16 32 64 128
 ```
+
+The token-budget policy needs a step model instead. `step_model.py` measures
+it on an engine started with its default flags and writes the three
+parameters, the fits, and the budget `tokens_per_step`. The engine for a
+token-budget worker is then restarted with `--max-num-batched-tokens` set to
+that budget, and `compare_policies.py` runs the `token-budget` configuration
+with `--step-model` and `--tokens-per-step`:
+
+```sh
+.venv/bin/python -m bench.step_model --output /tmp/step_model.json \
+  --engine-url http://127.0.0.1:8000
+```
+
+A fixed token budget per step is the idea of Sarathi-Serve (Agrawal et al.,
+"Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve",
+OSDI 2024). [docs/design.md](docs/design.md) gives the policy's rule and its
+limits.
 
 For `llm-v1`, `compare_policies.py` also reads the engine's `/metrics`
 before and after each run. It saves both snapshots next to the CSV and adds
