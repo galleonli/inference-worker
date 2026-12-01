@@ -122,10 +122,12 @@ class WorkerService(rpc.WorkerServiceServicer):
         ):
             reason = pb.INVALID_INPUT
 
-        work_ns, first_token_ns = 0, None
+        work_ns, first_token_ns, prompt_tokens = 0, None, None
         if reason is None:
             try:
-                work_ns, first_token_ns = self._estimate_ns(identity.artifact_id, request.payload)
+                work_ns, first_token_ns, prompt_tokens = self._estimates(
+                    identity.artifact_id, request.payload,
+                )
             except (ValueError, UnicodeDecodeError, RecursionError):
                 reason = pb.INVALID_INPUT
         if reason is not None:
@@ -157,7 +159,7 @@ class WorkerService(rpc.WorkerServiceServicer):
             ended.set()
         attempt = Attempt(
             identity.request_id, identity.attempt_id, identity.gateway_session,
-            identity.artifact_id, request.payload, work_ns, first_token_ns,
+            identity.artifact_id, request.payload, work_ns, first_token_ns, prompt_tokens,
         )
         try:
             admission = self.state.admit_with_status(
@@ -212,14 +214,18 @@ class WorkerService(rpc.WorkerServiceServicer):
             context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "attempt deadline exceeded")
         yield self._outcome(request, outcome)
 
-    def _estimate_ns(self, artifact_id: str, payload: bytes) -> tuple[int, int | None]:
-        """Return the estimated slot time and time to the first output of a payload.
+    def _estimates(
+        self, artifact_id: str, payload: bytes,
+    ) -> tuple[int, int | None, int | None]:
+        """Return a payload's estimated slot time, time to the first output, and prompt length.
 
-        Raises ValueError if the payload is malformed.
+        Only llm-v1 payloads have a prompt; the others get None for both of
+        the last two. Raises ValueError if the payload is malformed.
         """
         if artifact_id == LLM_ARTIFACT_ID:
-            return self._llm.estimate_ns(decode_request(payload))
-        return decode_work(payload), None
+            request = decode_request(payload)
+            return *self._llm.estimate_ns(request), request.prompt_tokens
+        return decode_work(payload), None, None
 
     def GetWorkerState(self, request, context):
         if request.worker_id != self.worker_id:

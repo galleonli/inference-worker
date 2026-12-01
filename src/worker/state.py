@@ -1,7 +1,9 @@
 """Admission and snapshots for a worker with a fixed number of execution slots."""
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from threading import Condition, Event, Lock
 from time import monotonic_ns
 
@@ -20,13 +22,21 @@ class Attempt:
     # Estimated time from start to the first output. None means the output
     # appears only when execution ends, so it equals estimated_work_ns.
     estimated_first_token_ns: int | None = None
+    # Prompt length of an llm-v1 attempt. None for artifacts without a prompt.
+    prompt_tokens: int | None = None
 
 
 @dataclass(frozen=True)
 class ExecutionLimits:
-    """When a started attempt should stop early: at its deadline, or once cancel_event is set."""
+    """When a started attempt should stop early: at its deadline, or once cancel_event is set.
+
+    An executor that streams calls first_output once, when the attempt
+    produces its first output, so the state can tell the attempt from those
+    still waiting for theirs.
+    """
     deadline_ns: int | None
     cancel_event: Event | None
+    first_output: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +83,7 @@ class _Record:
     attempt: Attempt
     receipt: Receipt
     started_ns: int | None = None
+    first_output_ns: int | None = None
     outcome: ExecutionOutcome | None = None
     cancelled: bool = False
     deadline_ns: int | None = None
@@ -84,6 +95,7 @@ class _Record:
 def _estimate(attempt: Attempt, deadline_ns: int | None) -> RecordEstimate:
     return RecordEstimate(
         attempt.estimated_work_ns, deadline_ns, attempt.estimated_first_token_ns,
+        attempt.prompt_tokens,
     )
 
 
@@ -197,6 +209,10 @@ class WorkerState:
                     _remaining_work_ns(record, now_ns) for record in self._slots
                 ],
                 queued=self._queued_estimates(),
+                pending_prompt_tokens=self._pending_prompt_tokens(),
+                decoding_count=sum(
+                    record.first_output_ns is not None for record in self._slots
+                ),
             )
             reason = self._policy.rejection(load, _estimate(attempt, deadline_ns))
             if reason is not None:
@@ -310,10 +326,26 @@ class WorkerState:
             return True
 
     def execution_limits(self, attempt_id: str) -> ExecutionLimits:
-        """Return the deadline and cancel event an admitted attempt was given."""
+        """Return the deadline and cancel event an admitted attempt was given.
+
+        The limits' first_output records the attempt's first output in this state.
+        """
         with self._lock:
             record = self._attempts[attempt_id]
-            return ExecutionLimits(record.deadline_ns, record.cancel_event)
+            return ExecutionLimits(
+                record.deadline_ns, record.cancel_event,
+                partial(self.record_first_output, attempt_id),
+            )
+
+    def record_first_output(self, attempt_id: str) -> None:
+        """Record that a running attempt has produced its first output.
+
+        From then on the record counts as decoding, not as pending prefill,
+        in the load that admission gives the policy.
+        """
+        with self._lock:
+            self._attempts[attempt_id].first_output_ns = monotonic_ns()
+            self._state_seq += 1
 
     def outcome(self, attempt_id: str) -> ExecutionOutcome | None:
         with self._lock:
@@ -339,6 +371,16 @@ class WorkerState:
             index = self._policy.next_index(self._queued_estimates())
             self._slots.append(self._queue[index])
             del self._queue[index]
+
+    def _pending_prompt_tokens(self) -> int:
+        # Every active record without a first output still needs its prompt
+        # prefilled, whether it waits in the queue or holds a slot. A record
+        # whose artifact has no prompt adds nothing.
+        return sum(
+            record.attempt.prompt_tokens or 0
+            for record in [*self._slots, *self._queue]
+            if record.first_output_ns is None
+        )
 
     def _queued_estimates(self) -> list[RecordEstimate]:
         return [_estimate(record.attempt, record.deadline_ns) for record in self._queue]

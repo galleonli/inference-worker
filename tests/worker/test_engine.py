@@ -71,6 +71,15 @@ class RequestTests(EngineTestCase):
         self.assertEqual(result["output_tokens"], 5)
         self.assertGreaterEqual(result["last_token_ns"] - result["first_token_ns"], 4_000_000)
 
+    def test_first_output_is_reported_once(self):
+        _, executor = self.start_engine()
+        calls = []
+        limits = ExecutionLimits(None, Event(), first_output=lambda: calls.append("first"))
+
+        executor(llm_attempt("a", output_tokens=5), limits)
+
+        self.assertEqual(calls, ["first"])
+
     def test_engine_refusal_is_an_engine_error(self):
         _, executor = self.start_engine(max_model_len=100)
 

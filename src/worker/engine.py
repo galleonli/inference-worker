@@ -1,5 +1,6 @@
 """Engine executor for llm-v1: a streaming client of vllm serve's /v1/completions."""
 
+from collections.abc import Callable
 from contextlib import suppress
 import http.client
 import json
@@ -78,7 +79,9 @@ class VllmExecutor:
             connection.request(
                 "POST", "/v1/completions", body, {"Content-Type": "application/json"},
             )
-            return _read_stream(connection.getresponse(), started_ns, first_token).encode()
+            return _read_stream(
+                connection.getresponse(), started_ns, first_token, limits.first_output,
+            ).encode()
         except (OSError, http.client.HTTPException, EngineError) as error:
             # A stream the watcher shut down fails like a broken one, so say why it stopped.
             stop_reason = _stop_reason(limits, first_token_seen=first_token.is_set())
@@ -91,8 +94,13 @@ class VllmExecutor:
             connection.close()
 
 
-def _read_stream(response, started_ns: int, first_token: Event) -> LlmResult:
-    """Read server-sent events until [DONE] and return what was measured."""
+def _read_stream(
+    response, started_ns: int, first_token: Event, first_output: Callable[[], None] | None,
+) -> LlmResult:
+    """Read server-sent events until [DONE] and return what was measured.
+
+    Sets first_token and calls first_output, if given, when the first token arrives.
+    """
     if response.status != 200:
         detail = response.read(500).decode(errors="replace")
         raise EngineError(f"engine returned HTTP {response.status}: {detail}")
@@ -111,6 +119,8 @@ def _read_stream(response, started_ns: int, first_token: Event) -> LlmResult:
             if first_token_ns is None:
                 first_token_ns = last_token_ns
                 first_token.set()
+                if first_output is not None:
+                    first_output()
         if chunk.get("usage"):
             output_tokens = chunk["usage"]["completion_tokens"]
     else:

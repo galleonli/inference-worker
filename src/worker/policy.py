@@ -25,6 +25,8 @@ class RecordEstimate:
     estimated_work_ns: int
     deadline_ns: int | None
     estimated_first_token_ns: int | None = None
+    # Prompt length of an llm-v1 record; None for artifacts without a prompt.
+    prompt_tokens: int | None = None
 
     def first_output_after_ns(self) -> int:
         """Return the estimated time from start to the first output."""
@@ -42,6 +44,12 @@ class Load:
     slot_remaining_work_ns: list[int]
     # Waiting records in acceptance order.
     queued: list[RecordEstimate]
+    # Prompt tokens of the active records that have no first output yet,
+    # queued or holding a slot: the prefill the engine still has to do.
+    pending_prompt_tokens: int = 0
+    # Records holding a slot that have their first output: each decodes one
+    # token per engine step.
+    decoding_count: int = 0
 
 
 class BoundedFifo:
