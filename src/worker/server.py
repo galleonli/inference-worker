@@ -349,6 +349,10 @@ def main():
         help="the engine's --max-num-batched-tokens; required with token-budget",
     )
     parser.add_argument(
+        "--calibrate", action="store_true",
+        help="with token-budget, correct predicted waits by the actual ones",
+    )
+    parser.add_argument(
         "--engine-url", help="serve llm-v1 through the vllm serve process at this URL",
     )
     parser.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
@@ -377,6 +381,8 @@ def main():
         parser.error("--tokens-per-step goes with --policy token-budget")
     if args.policy == "token-budget" and (args.engine_url is None or args.tokens_per_step < 1):
         parser.error("--policy token-budget needs --engine-url and a positive --tokens-per-step")
+    if args.policy != "token-budget" and args.calibrate:
+        parser.error("--calibrate goes with --policy token-budget")
     llm = None
     if args.engine_url is not None:
         try:
@@ -395,7 +401,9 @@ def main():
             step_model = StepModel.load(args.step_model)
         except (OSError, ValueError) as error:
             parser.error(f"cannot read --step-model: {error}")
-        policy = TokenBudgetDeadline(args.queue_capacity, step_model, args.tokens_per_step)
+        policy = TokenBudgetDeadline(
+            args.queue_capacity, step_model, args.tokens_per_step, calibrate=args.calibrate,
+        )
     else:
         policy = BoundedFifo(args.queue_capacity)
     server = WorkerServer(

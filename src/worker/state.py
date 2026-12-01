@@ -7,7 +7,7 @@ from functools import partial
 from threading import Condition, Event, Lock
 from time import monotonic_ns
 
-from .policy import BoundedFifo, Load, Policy, RecordEstimate
+from .policy import BoundedFifo, Load, Policy, Prediction, RecordEstimate
 
 
 @dataclass(frozen=True)
@@ -82,6 +82,9 @@ class AdmissionResult:
 class _Record:
     attempt: Attempt
     receipt: Receipt
+    admitted_ns: int
+    # The policy's prediction of the first output, if it makes one.
+    prediction: Prediction | None = None
     started_ns: int | None = None
     first_output_ns: int | None = None
     outcome: ExecutionOutcome | None = None
@@ -97,6 +100,13 @@ def _estimate(attempt: Attempt, deadline_ns: int | None) -> RecordEstimate:
         attempt.estimated_work_ns, deadline_ns, attempt.estimated_first_token_ns,
         attempt.prompt_tokens,
     )
+
+
+def _budget_ns(record: _Record) -> int | None:
+    # The time the record was given from admission to its deadline.
+    if record.deadline_ns is None:
+        return None
+    return record.deadline_ns - record.admitted_ns
 
 
 def _remaining_work_ns(record: _Record, now_ns: int) -> int:
@@ -128,7 +138,9 @@ class WorkerState:
     The policy decides which attempts are accepted and which queued record
     takes a freed slot. queue_capacity only builds the default policy,
     BoundedFifo(queue_capacity), which is the original rule. A given policy
-    carries its own queue_capacity.
+    carries its own queue_capacity. When the policy predicts an accepted
+    record's first output, the state reports the record's actual wait back to
+    it.
 
     Invariants, all under the lock:
     - At most `slots` records hold a slot, kept in reservation order. A slot
@@ -228,7 +240,8 @@ class WorkerState:
                 estimated_work_ns=attempt.estimated_work_ns,
             )
             record = _Record(
-                attempt, receipt, deadline_ns=deadline_ns, cancel_event=cancel_event,
+                attempt, receipt, now_ns, decision.prediction,
+                deadline_ns=deadline_ns, cancel_event=cancel_event,
             )
             if len(self._slots) < self._slot_count:
                 self._slots.append(record)
@@ -256,6 +269,7 @@ class WorkerState:
                     ):
                         record.cancelled = True
                         self._retain(record, now_ns)
+                        self._record_ended(record, now_ns)
                         record.response_ready.set()
                         self._state_seq += 1
                         self._release_slot(record)
@@ -296,6 +310,7 @@ class WorkerState:
                 execution_duration_ns=now_ns - record.started_ns,
             )
             self._retain(record, now_ns)
+            self._record_ended(record, now_ns)
             self._release_slot(record)
             record.response_ready.set()
             self._ready.notify()
@@ -320,7 +335,9 @@ class WorkerState:
             else:
                 self._queue.remove(record)
             record.cancelled = True
-            self._retain(record, monotonic_ns())
+            now_ns = monotonic_ns()
+            self._retain(record, now_ns)
+            self._record_ended(record, now_ns)
             self._state_seq += 1
             self._ready.notify()
             return True
@@ -341,11 +358,18 @@ class WorkerState:
         """Record that a running attempt has produced its first output.
 
         From then on the record counts as decoding, not as pending prefill,
-        in the load that admission gives the policy. state_seq does not
-        advance, because nothing a snapshot reports changes.
+        in the load that admission gives the policy. If the policy predicted
+        the first output, it gets the actual wait. state_seq does not advance,
+        because nothing a snapshot reports changes.
         """
         with self._lock:
-            self._attempts[attempt_id].first_output_ns = monotonic_ns()
+            record = self._attempts[attempt_id]
+            record.first_output_ns = monotonic_ns()
+            if record.prediction is not None:
+                self._policy.record_wait(
+                    record.prediction.wait_ns, record.first_output_ns - record.admitted_ns,
+                    _budget_ns(record),
+                )
 
     def outcome(self, attempt_id: str) -> ExecutionOutcome | None:
         with self._lock:
@@ -371,6 +395,19 @@ class WorkerState:
             index = self._policy.next_index(self._queued_estimates())
             self._slots.append(self._queue[index])
             del self._queue[index]
+
+    def _record_ended(self, record: _Record, now_ns: int) -> None:
+        # A record with a prediction that ends without a first output once its
+        # deadline has passed was stopped at the deadline, and the policy gets
+        # the time it had waited by then as its actual wait. Records with a
+        # first output were reported when it came.
+        if (
+            record.prediction is not None and record.first_output_ns is None
+            and record.deadline_ns is not None and now_ns >= record.deadline_ns
+        ):
+            self._policy.record_wait(
+                record.prediction.wait_ns, now_ns - record.admitted_ns, _budget_ns(record),
+            )
 
     def _pending_prompt_tokens(self) -> int:
         # Every active record without a first output still needs its prompt

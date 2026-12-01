@@ -5,6 +5,11 @@ and which queued record takes a freed slot, next_index(). WorkerState calls it
 while holding the state lock, so a policy only computes. It does no I/O and
 never waits.
 
+A policy may also predict when an accepted attempt produces its first output.
+It then returns the prediction with its decision, and implements
+record_wait(), through which WorkerState reports how long each predicted
+record actually waited.
+
 Every policy has a queue_capacity and rejects with OVERLOADED once that many
 records wait, so the number of active records never exceeds slots plus
 queue_capacity. The server sizes its RPC limits from the same value. Every
@@ -12,6 +17,7 @@ policy also says whether it needs_prompt_tokens; the server rejects requests
 without a prompt length as invalid input when the policy needs one.
 """
 
+from collections import deque
 from dataclasses import dataclass
 import heapq
 import math
@@ -58,10 +64,21 @@ class Load:
 
 
 @dataclass(frozen=True)
+class Prediction:
+    """When a policy expects an accepted record's first output, as it stood at admission."""
+    # Predicted time from admission to the first output, before any correction.
+    wait_ns: int
+    # The factor the policy multiplied wait_ns by to judge the deadline.
+    correction: float
+
+
+@dataclass(frozen=True)
 class Decision:
     """A policy's answer for one candidate."""
     # None accepts the candidate; otherwise the reason it is rejected.
     rejection: str | None
+    # Set only by a policy that predicts the first output.
+    prediction: Prediction | None = None
 
 
 ACCEPT = Decision(None)
@@ -166,6 +183,20 @@ class DeadlineAware:
         return earliest
 
 
+# Calibration of TokenBudgetDeadline. A sample is one accepted record's actual
+# wait for its first output divided by its uncorrected predicted wait.
+# Only the most recent this many samples count.
+CALIBRATION_WINDOW = 64
+# With fewer samples than this the correction stays 1.
+CALIBRATION_MIN_SAMPLES = 16
+# The correction is this nearest-rank percentile of the samples.
+CALIBRATION_PERCENTILE = 0.9
+# A record is a sample only if its predicted wait is at least this share of its
+# budget. A shorter prediction is mostly fixed overhead, so its ratio says
+# little about how far the step model is off.
+CALIBRATION_MIN_SHARE_OF_BUDGET = 0.5
+
+
 class TokenBudgetDeadline:
     """Accept only if the engine can prefill the candidate's prompt by its deadline.
 
@@ -175,7 +206,9 @@ class TokenBudgetDeadline:
     The candidate's first token comes once every prompt accepted before it and
     its own are prefilled, which takes
     ceil((pending_prompt_tokens + candidate prompt) / prefill_room) steps, each
-    lasting step_model.step_ns(decoding_count, prefill_room).
+    lasting step_model.step_ns(decoding_count, prefill_room). That is the
+    predicted wait. The candidate is rejected if admission time plus
+    correction() times the predicted wait is after its deadline.
 
     The prediction assumes that the engine prefills prompts in arrival order
     and that every step uses its whole budget. pending_prompt_tokens counts a
@@ -184,23 +217,38 @@ class TokenBudgetDeadline:
     rejecting. The decoding count is taken as it is now, although records
     finish and start decoding while the candidate waits.
 
+    With calibrate set, the correction follows how late first outputs have
+    actually come. WorkerState reports each accepted record's actual wait
+    through record_wait(): the time to its first output, or, for a record
+    stopped at its deadline without one, the time it had waited by then. The
+    correction is max(1, the CALIBRATION_PERCENTILE of the recent actual /
+    predicted ratios), and 1 without calibrate or with too few samples.
+    Known limit: once the correction exceeds 1 / CALIBRATION_MIN_SHARE_OF_BUDGET,
+    that is 2, every accepted record's predicted wait is under half its budget,
+    so no new record is a sample and the correction stays where it is.
+
     The engine queues internally in arrival order, so the worker's own queue
     is used only once every slot is held, and it is served in arrival order.
     """
 
     needs_prompt_tokens = True
 
-    def __init__(self, queue_capacity: int, step_model: StepModel, tokens_per_step: int):
+    def __init__(
+        self, queue_capacity: int, step_model: StepModel, tokens_per_step: int,
+        *, calibrate: bool,
+    ):
         self.queue_capacity = queue_capacity
         self.step_model = step_model
         self.tokens_per_step = tokens_per_step
+        self.calibrate = calibrate
+        self._ratios: deque[float] = deque(maxlen=CALIBRATION_WINDOW)
 
     def decide(self, load: Load, candidate: RecordEstimate) -> Decision:
-        """Accept candidate, or reject it with a reason.
+        """Accept candidate with its predicted wait, or reject it with a reason.
 
         OVERLOADED means the queue is full. DEADLINE_INFEASIBLE means the
-        decoding records leave no budget for prefill, or the candidate's first
-        token is predicted after its deadline.
+        decoding records leave no budget for prefill, or the candidate's
+        corrected predicted first token is after its deadline.
         """
         if _queue_full(load, self.queue_capacity):
             return Decision("OVERLOADED")
@@ -208,12 +256,35 @@ class TokenBudgetDeadline:
         if prefill_room <= 0:
             return Decision("DEADLINE_INFEASIBLE")
         steps = math.ceil((load.pending_prompt_tokens + candidate.prompt_tokens) / prefill_room)
-        first_output_ns = load.now_ns + steps * self.step_model.step_ns(
-            load.decoding_count, prefill_room,
-        )
-        if candidate.deadline_ns is not None and first_output_ns > candidate.deadline_ns:
+        wait_ns = steps * self.step_model.step_ns(load.decoding_count, prefill_room)
+        prediction = Prediction(wait_ns, self.correction())
+        if (
+            candidate.deadline_ns is not None
+            and load.now_ns + prediction.correction * wait_ns > candidate.deadline_ns
+        ):
             return Decision("DEADLINE_INFEASIBLE")
-        return ACCEPT
+        return Decision(None, prediction)
+
+    def record_wait(
+        self, predicted_wait_ns: int, actual_wait_ns: int, budget_ns: int | None,
+    ) -> None:
+        """Take one accepted record's actual wait as a sample, if it qualifies.
+
+        budget_ns is the record's deadline minus its admission time, None
+        without a deadline. Only a record with a deadline whose predicted wait
+        is at least CALIBRATION_MIN_SHARE_OF_BUDGET of its budget is a sample.
+        """
+        if budget_ns is None or predicted_wait_ns < CALIBRATION_MIN_SHARE_OF_BUDGET * budget_ns:
+            return
+        self._ratios.append(actual_wait_ns / predicted_wait_ns)
+
+    def correction(self) -> float:
+        """Return the factor that admission multiplies the predicted wait by."""
+        if not self.calibrate or len(self._ratios) < CALIBRATION_MIN_SAMPLES:
+            return 1.0
+        ranked = sorted(self._ratios)
+        percentile = ranked[math.ceil(CALIBRATION_PERCENTILE * len(ranked)) - 1]
+        return max(1.0, percentile)
 
     def next_index(self, queued: list[RecordEstimate]) -> int:
         """Return the index of the queued record that takes a freed slot."""

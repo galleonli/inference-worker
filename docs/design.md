@@ -53,7 +53,8 @@ call.
   When the first token arrives, the executor calls the limits'
   `first_output`, and the state records the time on the record under the
   lock. From then on the record counts as decoding in the load that
-  admission gives the policy.
+  admission gives the policy. If the policy predicted the first output, it
+  is told the actual wait (see "Calibration" below).
 
 In both cases a record whose deadline passes before `start()` is cancelled
 without running, and a stopped engine stream ends as a failed outcome, which
@@ -110,6 +111,18 @@ accept, and `next_index(queued)` returns which queued record takes a freed
 slot. It only computes. The policy check sits where the original capacity
 check was, after the session, duplicate, closed, expired-deadline, and work
 checks, and before the record table check.
+
+A policy may predict when the candidate's first output comes. It then
+returns a `Prediction` in the decision, the predicted wait from admission
+and the correction it applied, and implements `record_wait()`. The state
+keeps the prediction and the admission time on the accepted record and
+reports the record's actual wait back through `record_wait()`, under the
+lock, in two cases: when its first output arrives, with the time since
+admission; and when it ends without one after its deadline has passed
+(stopped by the engine executor, expired before `start()`, or cancelled),
+with the time it had waited by then. A record that ends without a first
+output before its deadline, for example because its RPC ended, is not
+reported. Only `TokenBudgetDeadline` predicts.
 
 Every policy also says whether it `needs_prompt_tokens`. When it does, the
 RPC handler rejects a request whose artifact has no prompt length,
@@ -180,11 +193,25 @@ common check:
 2. The candidate's first token comes after
    `steps = ceil((pending_prompt_tokens + candidate prompt) / prefill_room)`
    steps, each lasting `step_model.step_ns(decoding_count, prefill_room)`.
-3. Reject with `DEADLINE_INFEASIBLE` if the candidate has a deadline and
-   `now + steps * step` is after it.
+3. The predicted wait is `steps * step`. Reject with `DEADLINE_INFEASIBLE`
+   if the candidate has a deadline and `now + correction * predicted wait`
+   is after it. The correction is 1 unless calibration is on.
 
 Freed slots go to the oldest queued record: the engine prefills in arrival
 order, and the worker's queue is used only once every slot is held.
+
+**Calibration.** The step model is measured with short prompts and does
+not see context length, so its predicted waits are off by an amount that
+stays steady within a workload and differs between workloads. With
+`calibrate` set, `TokenBudgetDeadline` corrects them from what it observes.
+Each wait the state reports (see above) is a sample, the ratio of actual to
+predicted wait, if the record had a deadline and its predicted wait was at
+least half its budget, the deadline minus its admission time; a shorter
+prediction is dominated by fixed overhead. The policy keeps the latest 64
+samples. The correction is `max(1, nearest-rank 90th percentile of the
+samples)`, and 1 while there are fewer than 16. The four numbers are named
+constants in `policy.py`. Without `calibrate` the correction is always 1,
+which is the uncalibrated policy.
 
 **The step model.** `StepModel` says how long one engine step takes:
 `step_base_ns + ns_per_decoding_sequence * decoding records +
@@ -210,3 +237,8 @@ OSDI 2024).
   prediction errs late and the policy errs towards rejecting.
 - The decoding count is taken at admission. Records that finish or start
   decoding while the candidate waits change the real step time.
+- Calibration can only raise predicted waits, never lower them below the
+  model's. Once the correction exceeds 2, every accepted record's predicted
+  wait is under half its budget, so no new record is a sample and the
+  correction stays where it is until the policy is restarted, even if the
+  load changes.

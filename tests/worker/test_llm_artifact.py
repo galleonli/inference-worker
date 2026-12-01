@@ -138,7 +138,9 @@ class LlmServerTests(unittest.TestCase):
         self.assertEqual(messages[0].rejection.reason, pb.INVALID_INPUT)
 
     def test_token_budget_worker_rejects_requests_without_a_prompt(self):
-        policy = TokenBudgetDeadline(4, StepModel(1_000_000, 0, 0), tokens_per_step=256)
+        policy = TokenBudgetDeadline(
+            4, StepModel(1_000_000, 0, 0), tokens_per_step=256, calibrate=False,
+        )
         stub = self.start(LlmArtifact(MODEL, execute=RecordingEngine()), policy)
         payload = b'{"work_ns": 1}'
         request = pb.ExecuteRequest(
