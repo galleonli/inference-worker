@@ -301,3 +301,6 @@ each of them. `bench/results/2026-11-30-rtx4090/` holds one round of
 measurements with Qwen2.5-7B-Instruct on an RTX 4090. It covers the
 calibration, the worker's overhead, and the comparison of sixteen
 configurations on three trace windows, with its limits stated there.
+`bench/results/2026-12-01-rtx4090-round2/` holds the second round: the engine
+step model, a token budget per step derived from it, and the token-budget
+policy, with predictions written before the runs and checked against them.
