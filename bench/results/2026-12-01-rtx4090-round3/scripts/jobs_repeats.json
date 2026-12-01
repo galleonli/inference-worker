@@ -1,0 +1,28 @@
+[
+ {
+  "tag": "rep2",
+  "seed": 21,
+  "multipliers": [
+   1.5
+  ],
+  "configs": [
+   "h-t4000",
+   "h-t12000",
+   "i",
+   "j"
+  ]
+ },
+ {
+  "tag": "rep3",
+  "seed": 21,
+  "multipliers": [
+   1.5
+  ],
+  "configs": [
+   "h-t4000",
+   "h-t12000",
+   "i",
+   "j"
+  ]
+ }
+]

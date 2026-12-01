@@ -1,0 +1,77 @@
+{
+  "machine": {
+    "provider": "vast.ai, on-demand, verified",
+    "instance_id": 63529482,
+    "offer_id": 54464718,
+    "location": "Malaysia",
+    "price_usd_per_hour": 0.4489,
+    "bandwidth_price_usd_per_gb": {"down": 0.0026},
+    "created_utc": "2026-12-01T15:24:03Z",
+    "destroyed_utc": "2026-12-01T18:06:58Z",
+    "billed_hours": 2.715,
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "nvidia_driver": "580.105.08",
+    "cpu": "AMD EPYC 7B13 64-Core Processor",
+    "cpu_cores_container_quota": 17.5,
+    "cpu_cores_container_quota_source": "cgroup cpu.cfs_quota_us 1748571 / cpu.cfs_period_us 100000",
+    "cpu_threads_host_nproc": 255,
+    "memory_container_limit_gib": 258.5,
+    "disk_gb": 80,
+    "differs_from_round_2": "round 2 ran on instance 63444076: EPYC 7742, driver 595.104.02, Vietnam. This host has the CPU and driver of round 1 (instance 63334251, Malaysia)."
+  },
+  "software": {
+    "image": "vllm/vllm-openai:v0.34.0",
+    "vllm": "0.34.0",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.22.2",
+    "worker_python": "3.12.3",
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "code_commit": "696e8ca",
+    "code_transfer": "rsync of the working tree at that commit, without .git; no credentials on the machine"
+  },
+  "step_model": {
+    "file": "step-model/step_model.json",
+    "measured_on": "engine with default flags, before any other run",
+    "command": "python -m bench.step_model --output step_model.json --engine-url http://127.0.0.1:8000",
+    "step_base_ns": 15321078.79,
+    "ns_per_decoding_sequence": 57680.42,
+    "ns_per_prefill_token": 90692.47,
+    "tokens_per_step": 327,
+    "round_2_for_comparison": {"step_base_ns": 15011445.49, "ns_per_decoding_sequence": 65317.60, "ns_per_prefill_token": 97679.30, "tokens_per_step": 307}
+  },
+  "b_star": {
+    "value": 327,
+    "validation": "bench.calibrate on seed 114 with --levels 64 128 at --max-num-batched-tokens 327: p99 TPOT 33.6 ms at 64 and 44.2 ms at 128, within 50 ms",
+    "corrected": false,
+    "max_num_seqs_note": "B* >= 256, so the B* engines keep --max-num-seqs at its default 256"
+  },
+  "experiment": {
+    "trace": "BurstGPT_1.csv",
+    "window_duration_s": 600,
+    "ttft_slo_ms": 2000,
+    "tpot_slo_ms": 50,
+    "capacities_req_per_s": {"21": 15, "24": 12, "52": 26},
+    "capacities_source": "round 1, not remeasured",
+    "latency_model": "bench/results/2026-11-30-rtx4090/calibration-seed114/latency_model.json; required by llm-v1 workers, not used by passthrough or token-budget admission",
+    "rates": {
+      "a0": "0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5 x C on every window",
+      "g-B, h-t12000, j": "1.0 to 1.5 x C in steps of 0.1 on every window",
+      "h-t4000": "1.0 to 1.5 x C on seed 21 only",
+      "i": "1.0 to 1.5 x C on seed 21; 1.2 and 1.5 x C on seeds 24 and 52"
+    },
+    "repeats": {"seed 21 at 22.5": ["h-t4000", "h-t12000", "i", "j"], "runs_each": 3},
+    "engine_groups": {
+      "default": {"flags": [], "configs": ["a0"]},
+      "batched327": {"flags": ["--max-num-batched-tokens", "327"], "configs": ["g-B", "i", "j"]},
+      "batched327-queued-tokens12000": {"flags": ["--max-num-batched-tokens", "327", "--max-num-queued-tokens", "12000"], "configs": ["h-t12000"]},
+      "batched327-queued-tokens4000": {"flags": ["--max-num-batched-tokens", "327", "--max-num-queued-tokens", "4000"], "configs": ["h-t4000"]}
+    },
+    "token_budget_worker": {"slots": 256, "queue_capacity": 64, "tokens_per_step": 327, "step_model": "step-model/step_model.json", "i": "uncalibrated", "j": "--calibrate", "prediction_log": "both"},
+    "run_count": {"main": 91, "repeats": 8},
+    "run_times_utc": {
+      "model_download_step_model_and_validation": "15:30-15:37",
+      "main": "15:37-17:52",
+      "repeats": "17:52-18:05"
+    }
+  }
+}

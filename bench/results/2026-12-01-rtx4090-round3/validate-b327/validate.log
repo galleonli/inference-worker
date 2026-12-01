@@ -1,0 +1,5 @@
+engine batched327 ready: --max-num-batched-tokens 327
+{"concurrency": 64, "measured": 100, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 83.812612, "p99_ttft_ms": 370.872281, "p50_tpot_ms": 26.75216133018868, "p99_tpot_ms": 33.555593875}
+{"concurrency": 128, "measured": 100, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 184.603034, "p99_ttft_ms": 2172.82763, "p50_tpot_ms": 41.60671282905983, "p99_tpot_ms": 44.16101055882353}
+slots=128 fit={"prefill_ns_per_prompt_token": 119811.98911698727, "prefill_base_ns": 496269828.2538346, "ns_per_output_token": 41145997.45729987, "ttft_mape": 1.8289777804468534, "slot_time_mape": 0.10974592158274712}
+STEP2 DONE

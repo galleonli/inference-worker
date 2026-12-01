@@ -1,0 +1,125 @@
+[
+ {
+  "tag": "main",
+  "seed": 21,
+  "multipliers": [
+   0.6,
+   0.7,
+   0.8,
+   0.9,
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "a0"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 21,
+  "multipliers": [
+   1.0,
+   1.1,
+   1.2,
+   1.3,
+   1.4,
+   1.5
+  ],
+  "configs": [
+   "g-B",
+   "h-t12000",
+   "j",
+   "h-t4000",
+   "i"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 24,
+  "multipliers": [
+   0.6,
+   0.7,
+   0.8,
+   0.9,
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "a0"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 24,
+  "multipliers": [
+   1.0,
+   1.1,
+   1.2,
+   1.3,
+   1.4,
+   1.5
+  ],
+  "configs": [
+   "g-B",
+   "h-t12000",
+   "j"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 24,
+  "multipliers": [
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "i"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 52,
+  "multipliers": [
+   0.6,
+   0.7,
+   0.8,
+   0.9,
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "a0"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 52,
+  "multipliers": [
+   1.0,
+   1.1,
+   1.2,
+   1.3,
+   1.4,
+   1.5
+  ],
+  "configs": [
+   "g-B",
+   "h-t12000",
+   "j"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 52,
+  "multipliers": [
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "i"
+  ]
+ }
+]
