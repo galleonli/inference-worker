@@ -1,0 +1,145 @@
+engine default ready: 
+== default main a0 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 7.07/s
+Wrote 3 rows to /root/results/round2/main-a0-seed21.partial.csv
+== default main a0 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 9.39/s
+passthrough rate=14.4 seed=24: goodput 6.88/s
+passthrough rate=18 seed=24: goodput 3.39/s
+Wrote 3 rows to /root/results/round2/main-a0-seed24.partial.csv
+== default main a0 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 21.20/s
+passthrough rate=31.2 seed=52: goodput 14.17/s
+passthrough rate=39 seed=52: goodput 10.03/s
+Wrote 3 rows to /root/results/round2/main-a0-seed52.partial.csv
+engine seqs64-queued-tokens5000 ready: --max-num-seqs 64 --max-num-queued-tokens 5000
+== seqs64-queued-tokens5000 main b2-t5000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 14.53/s
+passthrough rate=18 seed=21: goodput 14.73/s
+passthrough rate=22.5 seed=21: goodput 15.33/s
+Wrote 3 rows to /root/results/round2/main-b2-t5000-seed21.partial.csv
+== seqs64-queued-tokens5000 main b2-t5000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 9.47/s
+passthrough rate=14.4 seed=24: goodput 7.44/s
+passthrough rate=18 seed=24: goodput 3.54/s
+Wrote 3 rows to /root/results/round2/main-b2-t5000-seed24.partial.csv
+== seqs64-queued-tokens5000 main b2-t5000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 21.78/s
+passthrough rate=31.2 seed=52: goodput 13.99/s
+passthrough rate=39 seed=52: goodput 11.54/s
+Wrote 3 rows to /root/results/round2/main-b2-t5000-seed52.partial.csv
+engine batched307 ready: --max-num-batched-tokens 307
+== batched307 main g-B seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 16.56/s
+Wrote 3 rows to /root/results/round2/main-g-B-seed21.partial.csv
+== batched307 main i seed=21 rates=['15', '18', '22.5']
+token-budget rate=15 seed=21: goodput 15.00/s
+token-budget rate=18 seed=21: goodput 18.00/s
+token-budget rate=22.5 seed=21: goodput 16.79/s
+Wrote 3 rows to /root/results/round2/main-i-seed21.partial.csv
+== batched307 main g-B seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 12.00/s
+passthrough rate=14.4 seed=24: goodput 12.48/s
+passthrough rate=18 seed=24: goodput 11.19/s
+Wrote 3 rows to /root/results/round2/main-g-B-seed24.partial.csv
+== batched307 main i seed=24 rates=['12', '14.4', '18']
+token-budget rate=12 seed=24: goodput 12.00/s
+token-budget rate=14.4 seed=24: goodput 13.74/s
+token-budget rate=18 seed=24: goodput 15.36/s
+Wrote 3 rows to /root/results/round2/main-i-seed24.partial.csv
+== batched307 main g-B seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 26.00/s
+passthrough rate=31.2 seed=52: goodput 31.20/s
+passthrough rate=39 seed=52: goodput 25.72/s
+Wrote 3 rows to /root/results/round2/main-g-B-seed52.partial.csv
+== batched307 main i seed=52 rates=['26', '31.2', '39']
+token-budget rate=26 seed=52: goodput 26.00/s
+token-budget rate=31.2 seed=52: goodput 30.99/s
+token-budget rate=39 seed=52: goodput 34.53/s
+Wrote 3 rows to /root/results/round2/main-i-seed52.partial.csv
+engine batched153 ready: --max-num-batched-tokens 153 --max-num-seqs 153
+== batched153 main g-B-half seed=24 rates=['14.4', '18']
+passthrough rate=14.4 seed=24: goodput 10.93/s
+passthrough rate=18 seed=24: goodput 8.63/s
+Wrote 2 rows to /root/results/round2/main-g-B-half-seed24.partial.csv
+== batched153 main g-B-half seed=52 rates=['31.2', '39']
+passthrough rate=31.2 seed=52: goodput 22.09/s
+passthrough rate=39 seed=52: goodput 19.16/s
+Wrote 2 rows to /root/results/round2/main-g-B-half-seed52.partial.csv
+engine batched614 ready: --max-num-batched-tokens 614
+== batched614 main g-B-double seed=24 rates=['14.4', '18']
+passthrough rate=14.4 seed=24: goodput 6.40/s
+passthrough rate=18 seed=24: goodput 2.31/s
+Wrote 2 rows to /root/results/round2/main-g-B-double-seed24.partial.csv
+== batched614 main g-B-double seed=52 rates=['31.2', '39']
+passthrough rate=31.2 seed=52: goodput 12.19/s
+passthrough rate=39 seed=52: goodput 6.72/s
+Wrote 2 rows to /root/results/round2/main-g-B-double-seed52.partial.csv
+engine batched307-queued-tokens4000 ready: --max-num-batched-tokens 307 --max-num-queued-tokens 4000
+== batched307-queued-tokens4000 main h-t4000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 17.81/s
+passthrough rate=22.5 seed=21: goodput 19.11/s
+Wrote 3 rows to /root/results/round2/main-h-t4000-seed21.partial.csv
+== batched307-queued-tokens4000 main h-t4000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 11.76/s
+passthrough rate=14.4 seed=24: goodput 13.28/s
+passthrough rate=18 seed=24: goodput 14.75/s
+Wrote 3 rows to /root/results/round2/main-h-t4000-seed24.partial.csv
+== batched307-queued-tokens4000 main h-t4000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 25.74/s
+passthrough rate=31.2 seed=52: goodput 29.32/s
+passthrough rate=39 seed=52: goodput 32.99/s
+Wrote 3 rows to /root/results/round2/main-h-t4000-seed52.partial.csv
+engine batched307-queued-tokens8000 ready: --max-num-batched-tokens 307 --max-num-queued-tokens 8000
+== batched307-queued-tokens8000 main h-t8000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 17.12/s
+Wrote 3 rows to /root/results/round2/main-h-t8000-seed21.partial.csv
+== batched307-queued-tokens8000 main h-t8000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 11.93/s
+passthrough rate=14.4 seed=24: goodput 13.55/s
+passthrough rate=18 seed=24: goodput 14.72/s
+Wrote 3 rows to /root/results/round2/main-h-t8000-seed24.partial.csv
+== batched307-queued-tokens8000 main h-t8000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 26.00/s
+passthrough rate=31.2 seed=52: goodput 30.40/s
+passthrough rate=39 seed=52: goodput 33.34/s
+Wrote 3 rows to /root/results/round2/main-h-t8000-seed52.partial.csv
+engine batched307-queued-tokens12000 ready: --max-num-batched-tokens 307 --max-num-queued-tokens 12000
+== batched307-queued-tokens12000 main h-t12000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 16.56/s
+Wrote 3 rows to /root/results/round2/main-h-t12000-seed21.partial.csv
+== batched307-queued-tokens12000 main h-t12000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 11.99/s
+passthrough rate=14.4 seed=24: goodput 13.53/s
+passthrough rate=18 seed=24: goodput 15.00/s
+Wrote 3 rows to /root/results/round2/main-h-t12000-seed24.partial.csv
+== batched307-queued-tokens12000 main h-t12000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 26.00/s
+passthrough rate=31.2 seed=52: goodput 30.89/s
+passthrough rate=39 seed=52: goodput 34.37/s
+Wrote 3 rows to /root/results/round2/main-h-t12000-seed52.partial.csv
+engine batched307-queued-tokens16000 ready: --max-num-batched-tokens 307 --max-num-queued-tokens 16000
+== batched307-queued-tokens16000 main h-t16000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 16.59/s
+Wrote 3 rows to /root/results/round2/main-h-t16000-seed21.partial.csv
+== batched307-queued-tokens16000 main h-t16000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 12.00/s
+passthrough rate=14.4 seed=24: goodput 13.07/s
+passthrough rate=18 seed=24: goodput 12.91/s
+Wrote 3 rows to /root/results/round2/main-h-t16000-seed24.partial.csv
+== batched307-queued-tokens16000 main h-t16000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 26.00/s
+passthrough rate=31.2 seed=52: goodput 31.20/s
+passthrough rate=39 seed=52: goodput 27.43/s
+Wrote 3 rows to /root/results/round2/main-h-t16000-seed52.partial.csv

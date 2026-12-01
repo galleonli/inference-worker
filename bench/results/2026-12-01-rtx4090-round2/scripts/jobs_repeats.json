@@ -1,0 +1,54 @@
+[
+ {
+  "tag": "rep2",
+  "seed": 24,
+  "multipliers": [
+   1.2
+  ],
+  "configs": [
+   "a0",
+   "g-B",
+   "h-t8000",
+   "i"
+  ]
+ },
+ {
+  "tag": "rep2",
+  "seed": 52,
+  "multipliers": [
+   1.2
+  ],
+  "configs": [
+   "a0",
+   "g-B",
+   "h-t16000",
+   "i"
+  ]
+ },
+ {
+  "tag": "rep3",
+  "seed": 24,
+  "multipliers": [
+   1.2
+  ],
+  "configs": [
+   "a0",
+   "g-B",
+   "h-t8000",
+   "i"
+  ]
+ },
+ {
+  "tag": "rep3",
+  "seed": 52,
+  "multipliers": [
+   1.2
+  ],
+  "configs": [
+   "a0",
+   "g-B",
+   "h-t16000",
+   "i"
+  ]
+ }
+]

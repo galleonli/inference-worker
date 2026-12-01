@@ -1,0 +1,8 @@
+       success  direct 224  worker 224  difference 0
+ slo_met_count  direct 224  worker 224  difference 0
+   p50_ttft_ms  direct 275.032497  worker 273.864951  difference -1.167545999999959
+   p95_ttft_ms  direct 784.695301  worker 782.283779  difference -2.411521999999991
+   p99_ttft_ms  direct 1012.235379  worker 1006.181179  difference -6.054199999999923
+   p50_tpot_ms  direct 20.53342771428571  worker 20.684178366666668  difference 0.15075065238095675
+   p95_tpot_ms  direct 31.5663206  worker 32.24308625925926  difference 0.6767656592592566
+   p99_tpot_ms  direct 36.289812875  worker 35.728220785714285  difference -0.5615920892857176

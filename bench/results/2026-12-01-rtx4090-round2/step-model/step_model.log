@@ -1,0 +1,14 @@
+decode N=1: median TPOT 15.91 ms
+decode N=16: median TPOT 16.37 ms
+decode N=32: median TPOT 17.79 ms
+decode N=64: median TPOT 18.63 ms
+decode N=128: median TPOT 21.47 ms
+decode N=192: median TPOT 26.16 ms
+decode N=256: median TPOT 33.76 ms
+prefill L=128: median TTFT 27.31 ms
+prefill L=256: median TTFT 33.57 ms
+prefill L=512: median TTFT 56.57 ms
+prefill L=1024: median TTFT 106.24 ms
+prefill L=1536: median TTFT 157.39 ms
+prefill L=2000: median TTFT 208.61 ms
+{"step_base_ns": 15011445.488763038, "ns_per_decoding_sequence": 65317.59690753872, "ns_per_prefill_token": 97679.30425043959, "tokens_per_step": 307, "tpot_slo_ms": 50}

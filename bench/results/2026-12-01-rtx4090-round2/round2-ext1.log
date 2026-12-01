@@ -1,0 +1,32 @@
+engine batched307-queued-tokens2000 ready: --max-num-batched-tokens 307 --max-num-queued-tokens 2000
+== batched307-queued-tokens2000 main h-t2000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 17.66/s
+passthrough rate=22.5 seed=21: goodput 18.71/s
+Wrote 3 rows to /root/results/round2/main-h-t2000-seed21.partial.csv
+== batched307-queued-tokens2000 main h-t2000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 11.02/s
+passthrough rate=14.4 seed=24: goodput 12.60/s
+passthrough rate=18 seed=24: goodput 13.91/s
+Wrote 3 rows to /root/results/round2/main-h-t2000-seed24.partial.csv
+== batched307-queued-tokens2000 main h-t2000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 25.21/s
+passthrough rate=31.2 seed=52: goodput 28.22/s
+passthrough rate=39 seed=52: goodput 31.80/s
+Wrote 3 rows to /root/results/round2/main-h-t2000-seed52.partial.csv
+engine batched307-queued-tokens20000 ready: --max-num-batched-tokens 307 --max-num-queued-tokens 20000
+== batched307-queued-tokens20000 main h-t20000 seed=21 rates=['15', '18', '22.5']
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 16.38/s
+Wrote 3 rows to /root/results/round2/main-h-t20000-seed21.partial.csv
+== batched307-queued-tokens20000 main h-t20000 seed=24 rates=['12', '14.4', '18']
+passthrough rate=12 seed=24: goodput 12.00/s
+passthrough rate=14.4 seed=24: goodput 12.56/s
+passthrough rate=18 seed=24: goodput 11.70/s
+Wrote 3 rows to /root/results/round2/main-h-t20000-seed24.partial.csv
+== batched307-queued-tokens20000 main h-t20000 seed=52 rates=['26', '31.2', '39']
+passthrough rate=26 seed=52: goodput 26.00/s
+passthrough rate=31.2 seed=52: goodput 31.20/s
+passthrough rate=39 seed=52: goodput 25.98/s
+Wrote 3 rows to /root/results/round2/main-h-t20000-seed52.partial.csv

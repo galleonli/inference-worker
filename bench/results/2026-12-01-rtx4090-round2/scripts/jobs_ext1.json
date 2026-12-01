@@ -1,0 +1,41 @@
+[
+ {
+  "tag": "main",
+  "seed": 21,
+  "multipliers": [
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "h-t2000",
+   "h-t20000"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 24,
+  "multipliers": [
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "h-t2000",
+   "h-t20000"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 52,
+  "multipliers": [
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "h-t2000",
+   "h-t20000"
+  ]
+ }
+]

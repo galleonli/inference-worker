@@ -1,0 +1,83 @@
+[
+ {
+  "tag": "main",
+  "seed": 21,
+  "multipliers": [
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "a0",
+   "b2-t5000",
+   "g-B",
+   "h-t4000",
+   "h-t8000",
+   "h-t12000",
+   "h-t16000",
+   "i"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 24,
+  "multipliers": [
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "a0",
+   "b2-t5000",
+   "g-B",
+   "h-t4000",
+   "h-t8000",
+   "h-t12000",
+   "h-t16000",
+   "i"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 52,
+  "multipliers": [
+   1.0,
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "a0",
+   "b2-t5000",
+   "g-B",
+   "h-t4000",
+   "h-t8000",
+   "h-t12000",
+   "h-t16000",
+   "i"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 24,
+  "multipliers": [
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "g-B-half",
+   "g-B-double"
+  ]
+ },
+ {
+  "tag": "main",
+  "seed": 52,
+  "multipliers": [
+   1.2,
+   1.5
+  ],
+  "configs": [
+   "g-B-half",
+   "g-B-double"
+  ]
+ }
+]

@@ -1,0 +1,54 @@
+{
+  "prefill_ns_per_prompt_token": 140256.0167015159,
+  "prefill_base_ns": 590179043.4724544,
+  "ns_per_output_token": 43163473.134970136,
+  "ttft_mape": 1.7792365342612058,
+  "slot_time_mape": 0.1203730283292388,
+  "slots": 128,
+  "median_output_tokens": 121,
+  "calibration": {
+    "trace": "BurstGPT_1.csv",
+    "seed": 114,
+    "duration_s": 600,
+    "window_requests": 2045,
+    "measured_requests": 100,
+    "max_model_len": 32768,
+    "tpot_slo_ms": 50,
+    "levels": [
+      {
+        "concurrency": 64,
+        "measured": 100,
+        "errors": 0,
+        "output_token_mismatches": 0,
+        "p50_ttft_ms": 91.957972,
+        "p99_ttft_ms": 679.924608,
+        "p50_tpot_ms": 27.46311125,
+        "p99_tpot_ms": 32.09015344117647,
+        "fit": {
+          "prefill_ns_per_prompt_token": 154903.8292085034,
+          "prefill_base_ns": 108335694.55443421,
+          "ns_per_output_token": 27366046.921014972,
+          "ttft_mape": 0.46334925560436185,
+          "slot_time_mape": 0.04212991315564197
+        }
+      },
+      {
+        "concurrency": 128,
+        "measured": 100,
+        "errors": 0,
+        "output_token_mismatches": 0,
+        "p50_ttft_ms": 278.692117,
+        "p99_ttft_ms": 2378.51476,
+        "p50_tpot_ms": 43.641846056910566,
+        "p99_tpot_ms": 44.91527934343434,
+        "fit": {
+          "prefill_ns_per_prompt_token": 140256.0167015159,
+          "prefill_base_ns": 590179043.4724544,
+          "ns_per_output_token": 43163473.134970136,
+          "ttft_mape": 1.7792365342612058,
+          "slot_time_mape": 0.1203730283292388
+        }
+      }
+    ]
+  }
+}
