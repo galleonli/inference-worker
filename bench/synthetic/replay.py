@@ -355,9 +355,11 @@ def summarize(workload, results, snapshots=()):
 def summarize_llm(workload, results, window_ns):
     """Return TTFT and TPOT percentiles over successes and goodput against both SLOs.
 
-    A request counts toward goodput if it succeeded with TTFT <= ttft_slo and
+    A request meets the SLOs if it succeeded with TTFT <= ttft_slo and
     TPOT <= tpot_slo. A request with one output token has no TPOT and meets
-    that SLO.
+    that SLO. Goodput counts those requests per second of the window, token
+    goodput their prompt and output tokens per second, and slo_met_share is
+    their share of all requests.
     """
     successes = [result for result in results if result["status"] == "success"]
     ttfts_ms = sorted(result["ttft_ns"] / 1_000_000 for result in successes)
@@ -375,7 +377,11 @@ def summarize_llm(workload, results, window_ns):
         percentiles[f"p{percent}_tpot_ms"] = nearest_rank(tpots_ms, percent / 100)
     return {
         "slo_met_count": len(met),
+        "slo_met_share": len(met) / len(results),
         "slo_goodput_per_second": len(met) / (window_ns / 1_000_000_000),
+        "slo_token_goodput_per_second": sum(
+            result["prompt_tokens"] + result["output_tokens"] for result in met
+        ) / (window_ns / 1_000_000_000),
         **percentiles,
         "output_token_mismatch_count": sum(
             result["output_tokens_received"] != result["output_tokens"] for result in successes

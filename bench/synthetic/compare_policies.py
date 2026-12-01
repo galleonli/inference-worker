@@ -8,8 +8,8 @@ each request status, and the count of each rejection reason. A row with
 transport errors is not usable: some requests never reached the policy.
 
 For llm-v1 the workers share one engine that is already running at
---engine-url, and rows add TTFT and TPOT percentiles and the goodput of
-requests that met both SLOs. Each run then starts on an idle engine, the
+--engine-url, and rows add TTFT and TPOT percentiles, and the count, share,
+and request and token goodput of the requests that met both SLOs. Each run then starts on an idle engine, the
 engine's /metrics is saved before and after it next to the workload, and the
 row adds the engine's own histogram percentiles, preemptions, HTTP 503
 admission rejections, and sampled waiting requests for that run (engine_*).
@@ -48,7 +48,7 @@ SUMMARY_FIELDS = [
     "p99_success_latency_ms", "rejection_rate",
 ]
 LLM_SUMMARY_FIELDS = [
-    "slo_goodput_per_second", "slo_met_count",
+    "slo_goodput_per_second", "slo_met_count", "slo_met_share", "slo_token_goodput_per_second",
     "p50_ttft_ms", "p95_ttft_ms", "p99_ttft_ms", "p50_tpot_ms", "p95_tpot_ms", "p99_tpot_ms",
     "output_token_mismatch_count",
 ]
@@ -196,8 +196,14 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
 
 
 def write_request_timings(path: Path, results: list[dict]) -> None:
-    """Write each request's status, TTFT, and TPOT, to set against the engine's histograms."""
-    fields = ["request_id", "status", "ttft_ns", "tpot_ns", "output_tokens"]
+    """Write each request's status, TTFT, and TPOT, to set against the engine's histograms.
+
+    attempt_id joins a row to the Worker's prediction log.
+    """
+    fields = [
+        "request_id", "attempt_id", "status", "ttft_ns", "tpot_ns", "prompt_tokens",
+        "output_tokens",
+    ]
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()

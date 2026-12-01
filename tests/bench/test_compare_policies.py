@@ -89,6 +89,7 @@ class ComparePoliciesTests(unittest.TestCase):
         self.assertEqual({row["engine"] for row in rows}, {"fake"})
         self.assertEqual(len(timings), 10)
         self.assertEqual({timing["status"] for timing in timings}, {"success"})
+        self.assertTrue(all(int(timing["prompt_tokens"]) >= 1 for timing in timings))
         self.assertEqual(other_timings, [])
         passthrough = rows[0]
         self.assertEqual((passthrough["slots"], passthrough["queue_capacity"]), ("10", "0"))

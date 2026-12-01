@@ -30,10 +30,10 @@ def llm_workload(*token_counts, ttft_slo_ns=2_000_000_000, tpot_slo_ns=50_000_00
     }
 
 
-def success(ttft_ms, tpot_ms, output_tokens=10):
+def success(ttft_ms, tpot_ms, output_tokens=10, prompt_tokens=1):
     return dict(
         arrival_ns=0, sent_ns=0, receipt_ns=0, finished_ns=0, status="success", reason=None,
-        request_bytes=0, response_bytes=0, output_tokens=output_tokens,
+        request_bytes=0, response_bytes=0, prompt_tokens=prompt_tokens, output_tokens=output_tokens,
         output_tokens_received=output_tokens, ttft_ns=ttft_ms * 1_000_000,
         tpot_ns=None if tpot_ms is None else tpot_ms * 1_000_000,
     )
@@ -75,6 +75,19 @@ class LlmSummaryTests(unittest.TestCase):
 
         self.assertEqual(summary["slo_met_count"], 2)
         self.assertEqual(summary["slo_goodput_per_second"], 2)
+        self.assertEqual(summary["slo_met_share"], 0.5)
+
+    def test_token_goodput_counts_prompt_and_output_tokens_of_requests_that_meet_both_slos(self):
+        workload = llm_workload((100, 10), (300, 20), (500, 30))
+        results = [
+            success(ttft_ms=1_000, tpot_ms=40, prompt_tokens=100, output_tokens=10),
+            success(ttft_ms=1_000, tpot_ms=40, prompt_tokens=300, output_tokens=20),
+            success(ttft_ms=2_500, tpot_ms=40, prompt_tokens=500, output_tokens=30),
+        ]
+
+        summary = summarize(workload, results)
+
+        self.assertEqual(summary["slo_token_goodput_per_second"], 100 + 10 + 300 + 20)
 
     def test_percentiles_cover_ttft_and_tpot(self):
         workload = llm_workload(*[(1, 10)] * 100)
