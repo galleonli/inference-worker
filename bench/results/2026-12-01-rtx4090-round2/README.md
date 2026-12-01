@@ -298,7 +298,17 @@ as fixed. On this window, with about 140 output tokens per request, the
 requests admitted earlier keep decoding and more of them start decoding while
 the candidate waits, so each step has less room for prefill than predicted
 and the first token comes later. That reading fits the counts, but it was not
-checked against `i`'s own predictions, which were not logged. Elsewhere `i` is level with the best `h` or slightly
+checked against `i`'s own predictions, which were not logged.
+
+> **Correction (round 3).** That reading is wrong. An independent check
+> rebuilt `i`'s predictions from each request's arrival and first-token
+> times: on seed 21 the first token came 1.11-1.24 times the predicted wait,
+> on seeds 24 and 52 0.84-0.92 times. With about 150 requests decoding, a
+> step on seed 21 took 46-48 ms where the step model, whose decode cost was
+> measured with 8-token prompts, gives 40 ms. Round 3 logged the predictions
+> and found the same ratios; see `../2026-12-01-rtx4090-round3/README.md`.
+
+Elsewhere `i` is level with the best `h` or slightly
 above it (seed 24 at 1.2C, beyond the repeat ranges), without a limit to
 tune per window. The best `h` limit moved with the window and the rate: at
 1.5C it was 4000 on seed 21 and 12000 on seeds 24 and 52, and at 1.2C it was
