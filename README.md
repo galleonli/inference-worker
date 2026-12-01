@@ -23,7 +23,8 @@ from a real LLM serving trace.
   earliest-deadline-first plan keeps every queued request and the new one
   within their deadlines, otherwise `DEADLINE_INFEASIBLE`), and token-budget,
   for `llm-v1` only (also accepts only if an engine that runs a fixed number of
-  tokens per step can prefill the new prompt by its deadline). At most `N + Q`
+  tokens per step can prefill the new prompt by its deadline, optionally
+  correcting its predictions by the waits it observes). At most `N + Q`
   requests are active. See [docs/design.md](docs/design.md).
 - **Deadlines.** Every request carries a remaining time budget, which ends
   when its first output is due. A request whose deadline passes before it
@@ -69,6 +70,7 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `src/worker/state.py` | Admission, queue, slots, cancellation, retention, and snapshots. Standard library only. |
 | `src/worker/policy.py` | Admission and queue-order policies: bounded FIFO, work-capped FIFO, deadline-aware, token-budget. |
 | `src/worker/step_model.py` | How long one engine step takes, for the token-budget policy. |
+| `src/worker/prediction_log.py` | The CSV log of the token-budget policy's predicted and actual waits. |
 | `src/worker/executor.py` | Execution loop and the synthetic executor. |
 | `src/worker/llm.py` | The `llm-v1` payload, result, and latency model. |
 | `src/worker/engine.py` | Streaming client of `vllm serve` that executes `llm-v1` attempts. |
@@ -120,8 +122,12 @@ the queue limit for every policy), `--max-queued-work-ms` (default 1000; the
 extra work limit for `work-cap`), `--record-capacity` (default 1024),
 `--retention-seconds` (default 60). `token-budget` also needs `--step-model`
 (a JSON file from `bench/step_model.py`) and `--tokens-per-step` (the engine's
-`--max-num-batched-tokens`), and serves only `llm-v1`. The RPC concurrency limits are sized from `--slots` and the
-policy's queue limit, so the policy always rejects before the transport does.
+`--max-num-batched-tokens`), and serves only `llm-v1`: it rejects other
+requests as `INVALID_INPUT`. With it, `--calibrate` turns on the correction
+of predicted waits, and `--prediction-log` names a CSV file that gets one row
+per accepted request with its predicted and actual wait. The RPC concurrency
+limits are sized from `--slots` and the policy's queue limit, so the policy
+always rejects before the transport does.
 
 To serve `llm-v1`, add `--engine-url` (for example `http://127.0.0.1:8000`),
 `--latency-model` (a JSON file with `prefill_ns_per_prompt_token`,
@@ -227,9 +233,12 @@ For `llm-v1`, start `vllm serve` first and pass its address:
 ```
 
 Each row then adds the TTFT (from the scheduled arrival to the first token)
-and TPOT (the mean gap between later tokens) percentiles, and
-`slo_goodput_per_second`: requests with TTFT at most `--ttft-slo-ms` and TPOT
-at most `--tpot-slo-ms` (default 50), divided by the measurement window. The
+and TPOT (the mean gap between later tokens) percentiles, and four numbers
+over the requests that met both SLOs, TTFT at most `--ttft-slo-ms` and TPOT
+at most `--tpot-slo-ms` (default 50): their count, their share of all
+requests (`slo_met_share`), and per second of the measurement window, their
+number (`slo_goodput_per_second`) and their prompt and output tokens
+(`slo_token_goodput_per_second`). The
 client derives TTFT from the token times the worker reports, so it includes
 the time the result takes to reach the client. `deadline-assumed` runs
 DeadlineAware with `--assumed-output-tokens` in place of each request's output
@@ -272,8 +281,10 @@ The token-budget policy needs a step model instead. `step_model.py` measures
 it on an engine started with its default flags and writes the three
 parameters, the fits, and the budget `tokens_per_step`. The engine for a
 token-budget worker is then restarted with `--max-num-batched-tokens` set to
-that budget, and `compare_policies.py` runs the `token-budget` configuration
-with `--step-model` and `--tokens-per-step`:
+that budget, and `compare_policies.py` runs the `token-budget` configuration,
+or `token-budget-calibrated` with calibration on, with `--step-model` and
+`--tokens-per-step`. Both save the worker's prediction log next to the
+workload:
 
 ```sh
 .venv/bin/python -m bench.step_model --output /tmp/step_model.json \
@@ -290,7 +301,8 @@ before and after each run. It saves both snapshots next to the CSV and adds
 `engine_*` columns: vLLM's own TTFT, inter-token, per-output-token and queue
 time percentiles, its preemptions and admission rejections, and the most
 requests it held waiting. `--save-request-timings` writes each request's
-TTFT and TPOT for the named configurations.
+status, TTFT, TPOT, and prompt and output length for the named
+configurations, with its `attempt_id` to join the prediction log.
 
 ## Status
 
