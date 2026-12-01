@@ -307,7 +307,7 @@ configurations, with its `attempt_id` to join the prediction log.
 ## Status
 
 The worker runs either the synthetic executor or `llm-v1` requests against
-`vllm serve`, with a configurable number of execution slots and three
+`vllm serve`, with a configurable number of execution slots and four
 admission policies. The comparison script replays BurstGPT arrivals under
 each of them. `bench/results/2026-11-30-rtx4090/` holds one round of
 measurements with Qwen2.5-7B-Instruct on an RTX 4090. It covers the
@@ -316,3 +316,7 @@ configurations on three trace windows, with its limits stated there.
 `bench/results/2026-12-01-rtx4090-round2/` holds the second round: the engine
 step model, a token budget per step derived from it, and the token-budget
 policy, with predictions written before the runs and checked against them.
+`bench/results/2026-12-01-rtx4090-round3/` holds the third: the token-budget
+policy with online calibration, a capacity sweep from 0.6C to 1.5C, and the
+log of every prediction. Most of the gain over the default engine comes from
+the engine's token budget per step; admission adds to it under overload.
