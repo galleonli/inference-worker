@@ -1,0 +1,408 @@
+engine default ready: 
+== default main a0 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 15.00/s
+passthrough rate=18 seed=21: goodput 18.00/s
+passthrough rate=22.5 seed=21: goodput 11.13/s
+Wrote 5 rows to /root/results/phase-c/main-a0-seed21.partial.csv
+== default main a0 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.20/s
+passthrough rate=9.6 seed=24: goodput 9.48/s
+passthrough rate=12 seed=24: goodput 10.41/s
+passthrough rate=14.4 seed=24: goodput 7.92/s
+passthrough rate=18 seed=24: goodput 4.37/s
+Wrote 5 rows to /root/results/phase-c/main-a0-seed24.partial.csv
+== default main a0 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.50/s
+passthrough rate=20.8 seed=52: goodput 20.25/s
+passthrough rate=31.2 seed=52: goodput 16.51/s
+Wrote 3 rows to /root/results/phase-c/main-a0-seed52.partial.csv
+== default rep2 a0 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 18.00/s
+Wrote 1 rows to /root/results/phase-c/rep2-a0-seed21.partial.csv
+== default rep3 a0 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 18.00/s
+Wrote 1 rows to /root/results/phase-c/rep3-a0-seed21.partial.csv
+engine seqs64 ready: --max-num-seqs 64
+== seqs64 main a seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.64/s
+passthrough rate=18 seed=21: goodput 14.62/s
+passthrough rate=22.5 seed=21: goodput 14.48/s
+Wrote 5 rows to /root/results/phase-c/main-a-seed21.partial.csv
+== seqs64 main c-q16 seed=21 rates=['9', '12', '15', '18', '22.5']
+fifo rate=9 seed=21: goodput 9.00/s
+fifo rate=12 seed=21: goodput 12.00/s
+fifo rate=15 seed=21: goodput 14.32/s
+fifo rate=18 seed=21: goodput 14.80/s
+fifo rate=22.5 seed=21: goodput 15.32/s
+Wrote 5 rows to /root/results/phase-c/main-c-q16-seed21.partial.csv
+== seqs64 main c-q64 seed=21 rates=['9', '12', '15', '18', '22.5']
+fifo rate=9 seed=21: goodput 9.00/s
+fifo rate=12 seed=21: goodput 12.00/s
+fifo rate=15 seed=21: goodput 14.62/s
+fifo rate=18 seed=21: goodput 14.48/s
+fifo rate=22.5 seed=21: goodput 14.49/s
+Wrote 5 rows to /root/results/phase-c/main-c-q64-seed21.partial.csv
+== seqs64 main c-q256 seed=21 rates=['9', '12', '15', '18', '22.5']
+fifo rate=9 seed=21: goodput 9.00/s
+fifo rate=12 seed=21: goodput 12.00/s
+fifo rate=15 seed=21: goodput 14.63/s
+fifo rate=18 seed=21: goodput 14.70/s
+fifo rate=22.5 seed=21: goodput 14.45/s
+Wrote 5 rows to /root/results/phase-c/main-c-q256-seed21.partial.csv
+== seqs64 main d-w32000 seed=21 rates=['9', '12', '15', '18', '22.5']
+work-cap rate=9 seed=21: goodput 9.00/s
+work-cap rate=12 seed=21: goodput 12.00/s
+work-cap rate=15 seed=21: goodput 14.13/s
+work-cap rate=18 seed=21: goodput 14.57/s
+work-cap rate=22.5 seed=21: goodput 15.16/s
+Wrote 5 rows to /root/results/phase-c/main-d-w32000-seed21.partial.csv
+== seqs64 main d-w128000 seed=21 rates=['9', '12', '15', '18', '22.5']
+work-cap rate=9 seed=21: goodput 9.00/s
+work-cap rate=12 seed=21: goodput 12.00/s
+work-cap rate=15 seed=21: goodput 14.63/s
+work-cap rate=18 seed=21: goodput 15.11/s
+work-cap rate=22.5 seed=21: goodput 15.63/s
+Wrote 5 rows to /root/results/phase-c/main-d-w128000-seed21.partial.csv
+== seqs64 main d-w512000 seed=21 rates=['9', '12', '15', '18', '22.5']
+work-cap rate=9 seed=21: goodput 9.00/s
+work-cap rate=12 seed=21: goodput 12.00/s
+work-cap rate=15 seed=21: goodput 14.59/s
+work-cap rate=18 seed=21: goodput 14.63/s
+work-cap rate=22.5 seed=21: goodput 14.52/s
+Wrote 5 rows to /root/results/phase-c/main-d-w512000-seed21.partial.csv
+== seqs64 main e seed=21 rates=['9', '12', '15', '18', '22.5']
+deadline rate=9 seed=21: goodput 9.00/s
+deadline rate=12 seed=21: goodput 12.00/s
+deadline rate=15 seed=21: goodput 14.52/s
+deadline rate=18 seed=21: goodput 14.93/s
+deadline rate=22.5 seed=21: goodput 15.70/s
+Wrote 5 rows to /root/results/phase-c/main-e-seed21.partial.csv
+== seqs64 main f seed=21 rates=['9', '12', '15', '18', '22.5']
+deadline-assumed rate=9 seed=21: goodput 9.00/s
+deadline-assumed rate=12 seed=21: goodput 12.00/s
+deadline-assumed rate=15 seed=21: goodput 14.65/s
+deadline-assumed rate=18 seed=21: goodput 14.86/s
+deadline-assumed rate=22.5 seed=21: goodput 15.71/s
+Wrote 5 rows to /root/results/phase-c/main-f-seed21.partial.csv
+== seqs64 main a seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.19/s
+passthrough rate=9.6 seed=24: goodput 9.50/s
+passthrough rate=12 seed=24: goodput 10.46/s
+passthrough rate=14.4 seed=24: goodput 7.56/s
+passthrough rate=18 seed=24: goodput 4.19/s
+Wrote 5 rows to /root/results/phase-c/main-a-seed24.partial.csv
+== seqs64 main c-q16 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+fifo rate=7.2 seed=24: goodput 7.20/s
+fifo rate=9.6 seed=24: goodput 9.52/s
+fifo rate=12 seed=24: goodput 10.47/s
+fifo rate=14.4 seed=24: goodput 7.43/s
+fifo rate=18 seed=24: goodput 4.49/s
+Wrote 5 rows to /root/results/phase-c/main-c-q16-seed24.partial.csv
+== seqs64 main c-q64 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+fifo rate=7.2 seed=24: goodput 7.19/s
+fifo rate=9.6 seed=24: goodput 9.50/s
+fifo rate=12 seed=24: goodput 10.36/s
+fifo rate=14.4 seed=24: goodput 7.65/s
+fifo rate=18 seed=24: goodput 4.04/s
+Wrote 5 rows to /root/results/phase-c/main-c-q64-seed24.partial.csv
+== seqs64 main c-q256 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+fifo rate=7.2 seed=24: goodput 7.20/s
+fifo rate=9.6 seed=24: goodput 9.52/s
+fifo rate=12 seed=24: goodput 10.35/s
+fifo rate=14.4 seed=24: goodput 7.49/s
+fifo rate=18 seed=24: goodput 3.99/s
+Wrote 5 rows to /root/results/phase-c/main-c-q256-seed24.partial.csv
+== seqs64 main d-w32000 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+work-cap rate=7.2 seed=24: goodput 7.20/s
+work-cap rate=9.6 seed=24: goodput 9.50/s
+work-cap rate=12 seed=24: goodput 10.40/s
+work-cap rate=14.4 seed=24: goodput 7.63/s
+work-cap rate=18 seed=24: goodput 4.82/s
+Wrote 5 rows to /root/results/phase-c/main-d-w32000-seed24.partial.csv
+== seqs64 main d-w128000 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+work-cap rate=7.2 seed=24: goodput 7.20/s
+work-cap rate=9.6 seed=24: goodput 9.50/s
+work-cap rate=12 seed=24: goodput 10.35/s
+work-cap rate=14.4 seed=24: goodput 7.57/s
+work-cap rate=18 seed=24: goodput 4.04/s
+Wrote 5 rows to /root/results/phase-c/main-d-w128000-seed24.partial.csv
+== seqs64 main d-w512000 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+work-cap rate=7.2 seed=24: goodput 7.19/s
+work-cap rate=9.6 seed=24: goodput 9.52/s
+work-cap rate=12 seed=24: goodput 10.37/s
+work-cap rate=14.4 seed=24: goodput 7.58/s
+work-cap rate=18 seed=24: goodput 4.04/s
+Wrote 5 rows to /root/results/phase-c/main-d-w512000-seed24.partial.csv
+== seqs64 main e seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+deadline rate=7.2 seed=24: goodput 7.19/s
+deadline rate=9.6 seed=24: goodput 9.51/s
+deadline rate=12 seed=24: goodput 10.38/s
+deadline rate=14.4 seed=24: goodput 7.49/s
+deadline rate=18 seed=24: goodput 3.72/s
+Wrote 5 rows to /root/results/phase-c/main-e-seed24.partial.csv
+== seqs64 main f seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+deadline-assumed rate=7.2 seed=24: goodput 7.19/s
+deadline-assumed rate=9.6 seed=24: goodput 9.51/s
+deadline-assumed rate=12 seed=24: goodput 10.37/s
+deadline-assumed rate=14.4 seed=24: goodput 7.43/s
+deadline-assumed rate=18 seed=24: goodput 3.85/s
+Wrote 5 rows to /root/results/phase-c/main-f-seed24.partial.csv
+== seqs64 main a seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.47/s
+passthrough rate=20.8 seed=52: goodput 20.25/s
+passthrough rate=31.2 seed=52: goodput 16.54/s
+Wrote 3 rows to /root/results/phase-c/main-a-seed52.partial.csv
+== seqs64 main c-q16 seed=52 rates=['15.6', '20.8', '31.2']
+fifo rate=15.6 seed=52: goodput 15.51/s
+fifo rate=20.8 seed=52: goodput 20.22/s
+fifo rate=31.2 seed=52: goodput 16.74/s
+Wrote 3 rows to /root/results/phase-c/main-c-q16-seed52.partial.csv
+== seqs64 main c-q64 seed=52 rates=['15.6', '20.8', '31.2']
+fifo rate=15.6 seed=52: goodput 15.48/s
+fifo rate=20.8 seed=52: goodput 20.35/s
+fifo rate=31.2 seed=52: goodput 16.59/s
+Wrote 3 rows to /root/results/phase-c/main-c-q64-seed52.partial.csv
+== seqs64 main c-q256 seed=52 rates=['15.6', '20.8', '31.2']
+fifo rate=15.6 seed=52: goodput 15.54/s
+fifo rate=20.8 seed=52: goodput 20.30/s
+fifo rate=31.2 seed=52: goodput 15.97/s
+Wrote 3 rows to /root/results/phase-c/main-c-q256-seed52.partial.csv
+== seqs64 main d-w32000 seed=52 rates=['15.6', '20.8', '31.2']
+work-cap rate=15.6 seed=52: goodput 15.52/s
+work-cap rate=20.8 seed=52: goodput 20.29/s
+work-cap rate=31.2 seed=52: goodput 16.72/s
+Wrote 3 rows to /root/results/phase-c/main-d-w32000-seed52.partial.csv
+== seqs64 main d-w128000 seed=52 rates=['15.6', '20.8', '31.2']
+work-cap rate=15.6 seed=52: goodput 15.51/s
+work-cap rate=20.8 seed=52: goodput 20.20/s
+work-cap rate=31.2 seed=52: goodput 16.51/s
+Wrote 3 rows to /root/results/phase-c/main-d-w128000-seed52.partial.csv
+== seqs64 main d-w512000 seed=52 rates=['15.6', '20.8', '31.2']
+work-cap rate=15.6 seed=52: goodput 15.46/s
+work-cap rate=20.8 seed=52: goodput 20.37/s
+work-cap rate=31.2 seed=52: goodput 16.64/s
+Wrote 3 rows to /root/results/phase-c/main-d-w512000-seed52.partial.csv
+== seqs64 main e seed=52 rates=['15.6', '20.8', '31.2']
+deadline rate=15.6 seed=52: goodput 15.52/s
+deadline rate=20.8 seed=52: goodput 20.25/s
+deadline rate=31.2 seed=52: goodput 16.87/s
+Wrote 3 rows to /root/results/phase-c/main-e-seed52.partial.csv
+== seqs64 main f seed=52 rates=['15.6', '20.8', '31.2']
+deadline-assumed rate=15.6 seed=52: goodput 15.54/s
+deadline-assumed rate=20.8 seed=52: goodput 20.30/s
+deadline-assumed rate=31.2 seed=52: goodput 16.82/s
+Wrote 3 rows to /root/results/phase-c/main-f-seed52.partial.csv
+== seqs64 rep2 a seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.65/s
+Wrote 1 rows to /root/results/phase-c/rep2-a-seed21.partial.csv
+== seqs64 rep2 c-q16 seed=21 rates=['18']
+fifo rate=18 seed=21: goodput 14.76/s
+Wrote 1 rows to /root/results/phase-c/rep2-c-q16-seed21.partial.csv
+== seqs64 rep2 c-q64 seed=21 rates=['18']
+fifo rate=18 seed=21: goodput 14.63/s
+Wrote 1 rows to /root/results/phase-c/rep2-c-q64-seed21.partial.csv
+== seqs64 rep2 c-q256 seed=21 rates=['18']
+fifo rate=18 seed=21: goodput 14.46/s
+Wrote 1 rows to /root/results/phase-c/rep2-c-q256-seed21.partial.csv
+== seqs64 rep2 d-w32000 seed=21 rates=['18']
+work-cap rate=18 seed=21: goodput 14.61/s
+Wrote 1 rows to /root/results/phase-c/rep2-d-w32000-seed21.partial.csv
+== seqs64 rep2 d-w128000 seed=21 rates=['18']
+work-cap rate=18 seed=21: goodput 15.12/s
+Wrote 1 rows to /root/results/phase-c/rep2-d-w128000-seed21.partial.csv
+== seqs64 rep2 d-w512000 seed=21 rates=['18']
+work-cap rate=18 seed=21: goodput 14.48/s
+Wrote 1 rows to /root/results/phase-c/rep2-d-w512000-seed21.partial.csv
+== seqs64 rep2 e seed=21 rates=['18']
+deadline rate=18 seed=21: goodput 15.00/s
+Wrote 1 rows to /root/results/phase-c/rep2-e-seed21.partial.csv
+== seqs64 rep2 f seed=21 rates=['18']
+deadline-assumed rate=18 seed=21: goodput 14.95/s
+Wrote 1 rows to /root/results/phase-c/rep2-f-seed21.partial.csv
+== seqs64 rep3 a seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.70/s
+Wrote 1 rows to /root/results/phase-c/rep3-a-seed21.partial.csv
+== seqs64 rep3 c-q16 seed=21 rates=['18']
+fifo rate=18 seed=21: goodput 14.79/s
+Wrote 1 rows to /root/results/phase-c/rep3-c-q16-seed21.partial.csv
+== seqs64 rep3 c-q64 seed=21 rates=['18']
+fifo rate=18 seed=21: goodput 14.73/s
+Wrote 1 rows to /root/results/phase-c/rep3-c-q64-seed21.partial.csv
+== seqs64 rep3 c-q256 seed=21 rates=['18']
+fifo rate=18 seed=21: goodput 14.68/s
+Wrote 1 rows to /root/results/phase-c/rep3-c-q256-seed21.partial.csv
+== seqs64 rep3 d-w32000 seed=21 rates=['18']
+work-cap rate=18 seed=21: goodput 14.62/s
+Wrote 1 rows to /root/results/phase-c/rep3-d-w32000-seed21.partial.csv
+== seqs64 rep3 d-w128000 seed=21 rates=['18']
+work-cap rate=18 seed=21: goodput 15.07/s
+Wrote 1 rows to /root/results/phase-c/rep3-d-w128000-seed21.partial.csv
+== seqs64 rep3 d-w512000 seed=21 rates=['18']
+work-cap rate=18 seed=21: goodput 14.61/s
+Wrote 1 rows to /root/results/phase-c/rep3-d-w512000-seed21.partial.csv
+== seqs64 rep3 e seed=21 rates=['18']
+deadline rate=18 seed=21: goodput 14.98/s
+Wrote 1 rows to /root/results/phase-c/rep3-e-seed21.partial.csv
+== seqs64 rep3 f seed=21 rates=['18']
+deadline-assumed rate=18 seed=21: goodput 14.89/s
+Wrote 1 rows to /root/results/phase-c/rep3-f-seed21.partial.csv
+engine seqs64-queued-reqs80 ready: --max-num-seqs 64 --max-num-queued-reqs 80
+== seqs64-queued-reqs80 main b-r80 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.39/s
+passthrough rate=18 seed=21: goodput 14.76/s
+passthrough rate=22.5 seed=21: goodput 15.33/s
+Wrote 5 rows to /root/results/phase-c/main-b-r80-seed21.partial.csv
+== seqs64-queued-reqs80 main b-r80 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.19/s
+passthrough rate=9.6 seed=24: goodput 9.50/s
+passthrough rate=12 seed=24: goodput 10.38/s
+passthrough rate=14.4 seed=24: goodput 7.40/s
+passthrough rate=18 seed=24: goodput 4.19/s
+Wrote 5 rows to /root/results/phase-c/main-b-r80-seed24.partial.csv
+== seqs64-queued-reqs80 main b-r80 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.43/s
+passthrough rate=20.8 seed=52: goodput 20.27/s
+passthrough rate=31.2 seed=52: goodput 16.46/s
+Wrote 3 rows to /root/results/phase-c/main-b-r80-seed52.partial.csv
+== seqs64-queued-reqs80 rep2 b-r80 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.77/s
+Wrote 1 rows to /root/results/phase-c/rep2-b-r80-seed21.partial.csv
+== seqs64-queued-reqs80 rep3 b-r80 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.79/s
+Wrote 1 rows to /root/results/phase-c/rep3-b-r80-seed21.partial.csv
+engine seqs64-queued-reqs128 ready: --max-num-seqs 64 --max-num-queued-reqs 128
+== seqs64-queued-reqs128 main b-r128 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.65/s
+passthrough rate=18 seed=21: goodput 14.61/s
+passthrough rate=22.5 seed=21: goodput 14.65/s
+Wrote 5 rows to /root/results/phase-c/main-b-r128-seed21.partial.csv
+== seqs64-queued-reqs128 main b-r128 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.19/s
+passthrough rate=9.6 seed=24: goodput 9.53/s
+passthrough rate=12 seed=24: goodput 10.46/s
+passthrough rate=14.4 seed=24: goodput 7.49/s
+passthrough rate=18 seed=24: goodput 3.91/s
+Wrote 5 rows to /root/results/phase-c/main-b-r128-seed24.partial.csv
+== seqs64-queued-reqs128 main b-r128 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.55/s
+passthrough rate=20.8 seed=52: goodput 20.35/s
+passthrough rate=31.2 seed=52: goodput 16.41/s
+Wrote 3 rows to /root/results/phase-c/main-b-r128-seed52.partial.csv
+== seqs64-queued-reqs128 rep2 b-r128 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.63/s
+Wrote 1 rows to /root/results/phase-c/rep2-b-r128-seed21.partial.csv
+== seqs64-queued-reqs128 rep3 b-r128 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.64/s
+Wrote 1 rows to /root/results/phase-c/rep3-b-r128-seed21.partial.csv
+engine seqs64-queued-reqs320 ready: --max-num-seqs 64 --max-num-queued-reqs 320
+== seqs64-queued-reqs320 main b-r320 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.62/s
+passthrough rate=18 seed=21: goodput 14.64/s
+passthrough rate=22.5 seed=21: goodput 14.65/s
+Wrote 5 rows to /root/results/phase-c/main-b-r320-seed21.partial.csv
+== seqs64-queued-reqs320 main b-r320 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.20/s
+passthrough rate=9.6 seed=24: goodput 9.50/s
+passthrough rate=12 seed=24: goodput 10.36/s
+passthrough rate=14.4 seed=24: goodput 7.50/s
+passthrough rate=18 seed=24: goodput 3.72/s
+Wrote 5 rows to /root/results/phase-c/main-b-r320-seed24.partial.csv
+== seqs64-queued-reqs320 main b-r320 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.54/s
+passthrough rate=20.8 seed=52: goodput 20.22/s
+passthrough rate=31.2 seed=52: goodput 16.72/s
+Wrote 3 rows to /root/results/phase-c/main-b-r320-seed52.partial.csv
+== seqs64-queued-reqs320 rep2 b-r320 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.72/s
+Wrote 1 rows to /root/results/phase-c/rep2-b-r320-seed21.partial.csv
+== seqs64-queued-reqs320 rep3 b-r320 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.65/s
+Wrote 1 rows to /root/results/phase-c/rep3-b-r320-seed21.partial.csv
+engine seqs64-queued-tokens5000 ready: --max-num-seqs 64 --max-num-queued-tokens 5000
+== seqs64-queued-tokens5000 main b2-t5000 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.67/s
+passthrough rate=18 seed=21: goodput 14.99/s
+passthrough rate=22.5 seed=21: goodput 15.49/s
+Wrote 5 rows to /root/results/phase-c/main-b2-t5000-seed21.partial.csv
+== seqs64-queued-tokens5000 main b2-t5000 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.20/s
+passthrough rate=9.6 seed=24: goodput 9.50/s
+passthrough rate=12 seed=24: goodput 10.37/s
+passthrough rate=14.4 seed=24: goodput 8.08/s
+passthrough rate=18 seed=24: goodput 5.09/s
+Wrote 5 rows to /root/results/phase-c/main-b2-t5000-seed24.partial.csv
+== seqs64-queued-tokens5000 main b2-t5000 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.41/s
+passthrough rate=20.8 seed=52: goodput 20.37/s
+passthrough rate=31.2 seed=52: goodput 17.31/s
+Wrote 3 rows to /root/results/phase-c/main-b2-t5000-seed52.partial.csv
+== seqs64-queued-tokens5000 rep2 b2-t5000 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 15.02/s
+Wrote 1 rows to /root/results/phase-c/rep2-b2-t5000-seed21.partial.csv
+== seqs64-queued-tokens5000 rep3 b2-t5000 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 15.12/s
+Wrote 1 rows to /root/results/phase-c/rep3-b2-t5000-seed21.partial.csv
+engine seqs64-queued-tokens20000 ready: --max-num-seqs 64 --max-num-queued-tokens 20000
+== seqs64-queued-tokens20000 main b2-t20000 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.65/s
+passthrough rate=18 seed=21: goodput 14.73/s
+passthrough rate=22.5 seed=21: goodput 14.65/s
+Wrote 5 rows to /root/results/phase-c/main-b2-t20000-seed21.partial.csv
+== seqs64-queued-tokens20000 main b2-t20000 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.20/s
+passthrough rate=9.6 seed=24: goodput 9.49/s
+passthrough rate=12 seed=24: goodput 10.43/s
+passthrough rate=14.4 seed=24: goodput 7.49/s
+passthrough rate=18 seed=24: goodput 3.88/s
+Wrote 5 rows to /root/results/phase-c/main-b2-t20000-seed24.partial.csv
+== seqs64-queued-tokens20000 main b2-t20000 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.50/s
+passthrough rate=20.8 seed=52: goodput 20.34/s
+passthrough rate=31.2 seed=52: goodput 16.28/s
+Wrote 3 rows to /root/results/phase-c/main-b2-t20000-seed52.partial.csv
+== seqs64-queued-tokens20000 rep2 b2-t20000 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.71/s
+Wrote 1 rows to /root/results/phase-c/rep2-b2-t20000-seed21.partial.csv
+== seqs64-queued-tokens20000 rep3 b2-t20000 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.48/s
+Wrote 1 rows to /root/results/phase-c/rep3-b2-t20000-seed21.partial.csv
+engine seqs64-queued-tokens80000 ready: --max-num-seqs 64 --max-num-queued-tokens 80000
+== seqs64-queued-tokens80000 main b2-t80000 seed=21 rates=['9', '12', '15', '18', '22.5']
+passthrough rate=9 seed=21: goodput 9.00/s
+passthrough rate=12 seed=21: goodput 12.00/s
+passthrough rate=15 seed=21: goodput 14.63/s
+passthrough rate=18 seed=21: goodput 14.67/s
+passthrough rate=22.5 seed=21: goodput 14.59/s
+Wrote 5 rows to /root/results/phase-c/main-b2-t80000-seed21.partial.csv
+== seqs64-queued-tokens80000 main b2-t80000 seed=24 rates=['7.2', '9.6', '12', '14.4', '18']
+passthrough rate=7.2 seed=24: goodput 7.20/s
+passthrough rate=9.6 seed=24: goodput 9.51/s
+passthrough rate=12 seed=24: goodput 10.40/s
+passthrough rate=14.4 seed=24: goodput 7.53/s
+passthrough rate=18 seed=24: goodput 4.04/s
+Wrote 5 rows to /root/results/phase-c/main-b2-t80000-seed24.partial.csv
+== seqs64-queued-tokens80000 main b2-t80000 seed=52 rates=['15.6', '20.8', '31.2']
+passthrough rate=15.6 seed=52: goodput 15.50/s
+passthrough rate=20.8 seed=52: goodput 20.23/s
+passthrough rate=31.2 seed=52: goodput 16.56/s
+Wrote 3 rows to /root/results/phase-c/main-b2-t80000-seed52.partial.csv
+== seqs64-queued-tokens80000 rep2 b2-t80000 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.59/s
+Wrote 1 rows to /root/results/phase-c/rep2-b2-t80000-seed21.partial.csv
+== seqs64-queued-tokens80000 rep3 b2-t80000 seed=21 rates=['18']
+passthrough rate=18 seed=21: goodput 14.65/s
+Wrote 1 rows to /root/results/phase-c/rep3-b2-t80000-seed21.partial.csv

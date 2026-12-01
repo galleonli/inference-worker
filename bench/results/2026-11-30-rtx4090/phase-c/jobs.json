@@ -1,0 +1,7 @@
+[
+  {"tag": "main", "seed": 21, "multipliers": [0.6, 0.8, 1.0, 1.2, 1.5]},
+  {"tag": "main", "seed": 24, "multipliers": [0.6, 0.8, 1.0, 1.2, 1.5]},
+  {"tag": "main", "seed": 52, "multipliers": [0.6, 0.8, 1.2]},
+  {"tag": "rep2", "seed": 21, "multipliers": [1.2]},
+  {"tag": "rep3", "seed": 21, "multipliers": [1.2]}
+]

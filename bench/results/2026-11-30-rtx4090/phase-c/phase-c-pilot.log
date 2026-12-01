@@ -1,0 +1,72 @@
+engine default ready: 
+== default a0 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.30/s
+passthrough rate=39 seed=52: goodput 11.19/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-a0-seed52.partial.csv
+engine seqs64 ready: --max-num-seqs 64
+== seqs64 a seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.26/s
+passthrough rate=39 seed=52: goodput 10.80/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-a-seed52.partial.csv
+== seqs64 c-q16 seed=52 rates=['26', '39']
+fifo rate=26 seed=52: goodput 23.36/s
+fifo rate=39 seed=52: goodput 11.38/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-c-q16-seed52.partial.csv
+== seqs64 c-q64 seed=52 rates=['26', '39']
+fifo rate=26 seed=52: goodput 23.11/s
+fifo rate=39 seed=52: goodput 10.64/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-c-q64-seed52.partial.csv
+== seqs64 c-q256 seed=52 rates=['26', '39']
+fifo rate=26 seed=52: goodput 23.00/s
+fifo rate=39 seed=52: goodput 10.90/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-c-q256-seed52.partial.csv
+== seqs64 d-w32000 seed=52 rates=['26', '39']
+work-cap rate=26 seed=52: goodput 23.26/s
+work-cap rate=39 seed=52: goodput 10.87/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-d-w32000-seed52.partial.csv
+== seqs64 d-w128000 seed=52 rates=['26', '39']
+work-cap rate=26 seed=52: goodput 23.04/s
+work-cap rate=39 seed=52: goodput 10.64/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-d-w128000-seed52.partial.csv
+== seqs64 d-w512000 seed=52 rates=['26', '39']
+work-cap rate=26 seed=52: goodput 23.36/s
+work-cap rate=39 seed=52: goodput 10.58/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-d-w512000-seed52.partial.csv
+== seqs64 e seed=52 rates=['26', '39']
+deadline rate=26 seed=52: goodput 23.23/s
+deadline rate=39 seed=52: goodput 10.48/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-e-seed52.partial.csv
+== seqs64 f seed=52 rates=['26', '39']
+deadline-assumed rate=26 seed=52: goodput 23.23/s
+deadline-assumed rate=39 seed=52: goodput 11.90/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-f-seed52.partial.csv
+engine seqs64-queued-reqs80 ready: --max-num-seqs 64 --max-num-queued-reqs 80
+== seqs64-queued-reqs80 b-r80 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.49/s
+passthrough rate=39 seed=52: goodput 11.67/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-b-r80-seed52.partial.csv
+engine seqs64-queued-reqs128 ready: --max-num-seqs 64 --max-num-queued-reqs 128
+== seqs64-queued-reqs128 b-r128 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.34/s
+passthrough rate=39 seed=52: goodput 10.90/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-b-r128-seed52.partial.csv
+engine seqs64-queued-reqs320 ready: --max-num-seqs 64 --max-num-queued-reqs 320
+== seqs64-queued-reqs320 b-r320 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.47/s
+passthrough rate=39 seed=52: goodput 10.84/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-b-r320-seed52.partial.csv
+engine seqs64-queued-tokens5000 ready: --max-num-seqs 64 --max-num-queued-tokens 5000
+== seqs64-queued-tokens5000 b2-t5000 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.34/s
+passthrough rate=39 seed=52: goodput 12.22/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-b2-t5000-seed52.partial.csv
+engine seqs64-queued-tokens20000 ready: --max-num-seqs 64 --max-num-queued-tokens 20000
+== seqs64-queued-tokens20000 b2-t20000 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.47/s
+passthrough rate=39 seed=52: goodput 10.74/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-b2-t20000-seed52.partial.csv
+engine seqs64-queued-tokens80000 ready: --max-num-seqs 64 --max-num-queued-tokens 80000
+== seqs64-queued-tokens80000 b2-t80000 seed=52 rates=['26', '39']
+passthrough rate=26 seed=52: goodput 23.36/s
+passthrough rate=39 seed=52: goodput 10.74/s
+Wrote 2 rows to /root/results/phase-c/mainpilot-b2-t80000-seed52.partial.csv

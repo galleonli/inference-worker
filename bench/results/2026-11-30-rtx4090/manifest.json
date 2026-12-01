@@ -1,0 +1,65 @@
+{
+  "machine": {
+    "provider": "vast.ai, on-demand, verified",
+    "instance_id": 63334251,
+    "offer_id": 54464712,
+    "location": "Malaysia",
+    "price_usd_per_hour": 0.4489,
+    "price_breakdown_usd_per_hour": {"gpu_and_host": 0.4267, "storage_80_gb": 0.0222},
+    "started_utc": "2026-11-30T13:57:44Z",
+    "gpu": "NVIDIA GeForce RTX 4090, 24564 MiB",
+    "nvidia_driver": "580.105.08",
+    "cuda_max": "13.0",
+    "cpu": "AMD EPYC 7B13",
+    "cpu_cores_container_quota": 17.5,
+    "cpu_cores_container_quota_source": "cgroup cpu.max 1748571/100000",
+    "cpu_cores_host_nproc": 255,
+    "memory_container_limit_gib": 258.5,
+    "disk_gb": 80
+  },
+  "software": {
+    "image": "vllm/vllm-openai:latest",
+    "vllm": "0.34.0",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.22.2",
+    "worker_python": "3.12.3",
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "code_commit": "92a0d11",
+    "code_check": "sha1 of every tracked .py and .proto file on the machine matched this commit"
+  },
+  "engine_defaults_observed": {
+    "max_num_seqs": 256,
+    "max_num_batched_tokens": 2048,
+    "chunked_prefill": true,
+    "prefix_caching": true,
+    "kv_cache_tokens": 111616
+  },
+  "experiment": {
+    "trace": "BurstGPT_1.csv",
+    "window_duration_s": 600,
+    "ttft_slo_ms": 2000,
+    "tpot_slo_ms": 50,
+    "latency_model": "calibration-seed114/latency_model.json",
+    "slots": 64,
+    "queue_capacities": [16, 64, 256],
+    "work_caps_ms": [32000, 128000, 512000],
+    "engine_queued_request_limits": [80, 128, 320],
+    "engine_queued_token_limits": [5000, 20000, 80000],
+    "assumed_output_tokens": 121,
+    "capacities_req_per_s": {"21": 15, "24": 12, "52": 26},
+    "rate_multipliers": [0.6, 0.8, 1.0, 1.2, 1.5],
+    "repeats": "seed 21 at 1.2C, every config, three runs",
+    "engine_groups": {
+      "default": {"flags": [], "configs": ["a0"]},
+      "seqs64": {"flags": ["--max-num-seqs", "64"], "configs": ["a", "c-q16", "c-q64", "c-q256", "d-w32000", "d-w128000", "d-w512000", "e", "f"]},
+      "seqs64-queued-reqs80": {"flags": ["--max-num-seqs", "64", "--max-num-queued-reqs", "80"], "configs": ["b-r80"]},
+      "seqs64-queued-reqs128": {"flags": ["--max-num-seqs", "64", "--max-num-queued-reqs", "128"], "configs": ["b-r128"]},
+      "seqs64-queued-reqs320": {"flags": ["--max-num-seqs", "64", "--max-num-queued-reqs", "320"], "configs": ["b-r320"]},
+      "seqs64-queued-tokens5000": {"flags": ["--max-num-seqs", "64", "--max-num-queued-tokens", "5000"], "configs": ["b2-t5000"]},
+      "seqs64-queued-tokens20000": {"flags": ["--max-num-seqs", "64", "--max-num-queued-tokens", "20000"], "configs": ["b2-t20000"]},
+      "seqs64-queued-tokens80000": {"flags": ["--max-num-seqs", "64", "--max-num-queued-tokens", "80000"], "configs": ["b2-t80000"]}
+    },
+    "phase_c_pilot_utc": "2026-11-30, seed 52 at 1.0C and 1.5C, every config",
+    "phase_c_main_utc": {"started": "2026-11-30T19:11Z", "finished": "2026-12-01T02:28Z"}
+  }
+}
