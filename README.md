@@ -77,7 +77,10 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `bench/trace/burstgpt.py` | Builds a schedule from one window of a BurstGPT trace, rescaled to a target rate. |
 | `bench/synthetic/compare_policies.py` | Replays the same schedules under each policy and writes a CSV summary. |
 | `bench/synthetic/overhead.py` | Replays one llm-v1 schedule straight to the engine and through a passthrough worker, and compares TTFT and TPOT. |
+| `bench/calibrate.py` | Fits the `llm-v1` latency model and picks the slot count on a real engine. |
+| `bench/engine_metrics.py` | Reads vLLM's `/metrics` before and after a run and summarizes the difference. |
 | `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
+| `bench/results/` | Measured results, one directory per machine and date, each with its own README. |
 | `docs/design.md` | Record lifecycle, invariants, sequence numbers, and policy rules. |
 | `tests/worker/`, `tests/bench/` | Unit tests and tests over real localhost gRPC connections. |
 
@@ -249,11 +252,29 @@ TTFT and TPOT percentiles and the worker run minus the direct run:
   --output /tmp/overhead.json --engine-url http://127.0.0.1:8000 --latency-model latency.json
 ```
 
+The latency model comes from `calibrate.py`. It sends the same requests,
+spread over one window's prompt and output range, at each concurrency in
+`--levels`, fits the model at each level, and picks as slots the highest level
+whose p99 TPOT stays within `--tpot-slo-ms`:
+
+```sh
+.venv/bin/python -m bench.calibrate --trace data/BurstGPT_1.csv --output-dir /tmp/calibration \
+  --engine-url http://127.0.0.1:8000 --seed 114 --levels 1 8 16 32 64 128
+```
+
+For `llm-v1`, `compare_policies.py` also reads the engine's `/metrics`
+before and after each run. It saves both snapshots next to the CSV and adds
+`engine_*` columns: vLLM's own TTFT, inter-token, per-output-token and queue
+time percentiles, its preemptions and admission rejections, and the most
+requests it held waiting. `--save-request-timings` writes each request's
+TTFT and TPOT for the named configurations.
+
 ## Status
 
-The worker runs the synthetic executor with a configurable number of
-execution slots and three admission policies, and the comparison script
-replays BurstGPT arrivals under each of them. Its numbers come from the
-synthetic executor and placeholder per-token costs, so they show how the
-policies behave, not how a real model would perform. Not yet implemented: a
-real model executor and per-token costs measured on a GPU.
+The worker runs either the synthetic executor or `llm-v1` requests against
+`vllm serve`, with a configurable number of execution slots and three
+admission policies. The comparison script replays BurstGPT arrivals under
+each of them. `bench/results/2026-11-30-rtx4090/` holds one round of
+measurements with Qwen2.5-7B-Instruct on an RTX 4090. It covers the
+calibration, the worker's overhead, and the comparison of sixteen
+configurations on three trace windows, with its limits stated there.
