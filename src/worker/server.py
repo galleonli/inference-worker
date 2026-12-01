@@ -16,8 +16,9 @@ from .executor import execute_synthetic, run_worker
 from .generated import worker_pb2 as pb
 from .generated import worker_pb2_grpc as rpc
 from .llm import LLM_ARTIFACT_ID, LatencyModel, LlmArtifact, decode_request
-from .policy import BoundedFifo, DeadlineAware, WorkCapFifo
+from .policy import BoundedFifo, DeadlineAware, TokenBudgetDeadline, WorkCapFifo
 from .state import AdmissionRejected, Attempt, WorkerClosed, WorkerState
+from .step_model import StepModel
 
 
 ARTIFACT_ID = "synthetic-v1"
@@ -329,8 +330,15 @@ def main():
     parser.add_argument("--record-capacity", type=int, default=1024)
     parser.add_argument("--retention-seconds", type=int, default=60)
     parser.add_argument("--slots", type=int, default=1)
-    parser.add_argument("--policy", choices=["fifo", "work-cap", "deadline"], default="fifo")
+    parser.add_argument(
+        "--policy", choices=["fifo", "work-cap", "deadline", "token-budget"], default="fifo",
+    )
     parser.add_argument("--max-queued-work-ms", type=int, default=1000)
+    parser.add_argument("--step-model", type=Path, help="JSON file; required with token-budget")
+    parser.add_argument(
+        "--tokens-per-step", type=int,
+        help="the engine's --max-num-batched-tokens; required with token-budget",
+    )
     parser.add_argument(
         "--engine-url", help="serve llm-v1 through the vllm serve process at this URL",
     )
@@ -353,6 +361,13 @@ def main():
         args.engine_url is None or args.assumed_output_tokens < 1
     ):
         parser.error("--assumed-output-tokens must be positive and needs --engine-url")
+    # token-budget counts prompt tokens, which only llm-v1 requests have.
+    if (args.policy == "token-budget") != (args.step_model is not None):
+        parser.error("--step-model goes with --policy token-budget")
+    if (args.policy == "token-budget") != (args.tokens_per_step is not None):
+        parser.error("--tokens-per-step goes with --policy token-budget")
+    if args.policy == "token-budget" and (args.engine_url is None or args.tokens_per_step < 1):
+        parser.error("--policy token-budget needs --engine-url and a positive --tokens-per-step")
     llm = None
     if args.engine_url is not None:
         try:
@@ -366,6 +381,12 @@ def main():
         policy = WorkCapFifo(args.queue_capacity, args.max_queued_work_ms * 1_000_000)
     elif args.policy == "deadline":
         policy = DeadlineAware(args.queue_capacity)
+    elif args.policy == "token-budget":
+        try:
+            step_model = StepModel.load(args.step_model)
+        except (OSError, ValueError) as error:
+            parser.error(f"cannot read --step-model: {error}")
+        policy = TokenBudgetDeadline(args.queue_capacity, step_model, args.tokens_per_step)
     else:
         policy = BoundedFifo(args.queue_capacity)
     server = WorkerServer(
