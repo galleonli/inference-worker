@@ -13,6 +13,8 @@ from dataclasses import dataclass
 import heapq
 import math
 
+from .step_model import StepModel
+
 
 @dataclass(frozen=True)
 class RecordEstimate:
@@ -145,7 +147,59 @@ class DeadlineAware:
         return earliest
 
 
-Policy = BoundedFifo | WorkCapFifo | DeadlineAware
+class TokenBudgetDeadline:
+    """Accept only if the engine can prefill the candidate's prompt by its deadline.
+
+    For llm-v1 records, served by an engine that runs at most tokens_per_step
+    tokens per step. Each step first decodes one token for every decoding
+    record and gives the rest of its budget, prefill_room, to waiting prompts.
+    The candidate's first token comes once every prompt accepted before it and
+    its own are prefilled, which takes
+    ceil((pending_prompt_tokens + candidate prompt) / prefill_room) steps, each
+    lasting step_model.step_ns(decoding_count, prefill_room).
+
+    The prediction assumes that the engine prefills prompts in arrival order
+    and that every step uses its whole budget. pending_prompt_tokens counts a
+    prompt in full until its first token arrives, even when part of it is
+    already prefilled, so the prediction errs late and the policy errs towards
+    rejecting. The decoding count is taken as it is now, although records
+    finish and start decoding while the candidate waits.
+
+    The engine queues internally in arrival order, so the worker's own queue
+    is used only once every slot is held, and it is served in arrival order.
+    """
+
+    def __init__(self, queue_capacity: int, step_model: StepModel, tokens_per_step: int):
+        self.queue_capacity = queue_capacity
+        self.step_model = step_model
+        self.tokens_per_step = tokens_per_step
+
+    def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
+        """Return the rejection reason for candidate, or None to accept it.
+
+        OVERLOADED means the queue is full. DEADLINE_INFEASIBLE means the
+        decoding records leave no budget for prefill, or the candidate's first
+        token is predicted after its deadline.
+        """
+        if _queue_full(load, self.queue_capacity):
+            return "OVERLOADED"
+        prefill_room = self.tokens_per_step - load.decoding_count
+        if prefill_room <= 0:
+            return "DEADLINE_INFEASIBLE"
+        steps = math.ceil((load.pending_prompt_tokens + candidate.prompt_tokens) / prefill_room)
+        first_output_ns = load.now_ns + steps * self.step_model.step_ns(
+            load.decoding_count, prefill_room,
+        )
+        if candidate.deadline_ns is not None and first_output_ns > candidate.deadline_ns:
+            return "DEADLINE_INFEASIBLE"
+        return None
+
+    def next_index(self, queued: list[RecordEstimate]) -> int:
+        """Return the index of the queued record that takes a freed slot."""
+        return 0
+
+
+Policy = BoundedFifo | WorkCapFifo | DeadlineAware | TokenBudgetDeadline
 
 
 def _queue_full(load: Load, queue_capacity: int) -> bool:
