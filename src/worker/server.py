@@ -58,11 +58,14 @@ class WorkerService(rpc.WorkerServiceServicer):
     def __init__(
         self, state: WorkerState, worker_id: str, worker_session: int,
         execute_streams: int, llm: LlmArtifact | None = None,
+        *, needs_prompt_tokens: bool = False,
     ):
         self.state = state
         self.worker_id = worker_id
         self.worker_session = worker_session
         self._llm = llm
+        # Whether the admission policy needs a prompt length, which only llm-v1 requests have.
+        self._needs_prompt_tokens = needs_prompt_tokens
         # The artifacts this worker serves, each with the profile its estimates come from.
         self._profile_ids = {ARTIFACT_ID: PROFILE_ID}
         if llm is not None:
@@ -221,11 +224,14 @@ class WorkerService(rpc.WorkerServiceServicer):
         """Return a payload's estimated slot time, time to the first output, and prompt length.
 
         Only llm-v1 payloads have a prompt; the others get None for both of
-        the last two. Raises ValueError if the payload is malformed.
+        the last two. Raises ValueError if the payload is malformed, or if it
+        has no prompt and the admission policy needs one.
         """
         if artifact_id == LLM_ARTIFACT_ID:
             request = decode_request(payload)
             return *self._llm.estimate_ns(request), request.prompt_tokens
+        if self._needs_prompt_tokens:
+            raise ValueError(f"the admission policy needs a prompt length, which {artifact_id} lacks")
         return decode_work(payload), None, None
 
     def GetWorkerState(self, request, context):
@@ -284,7 +290,10 @@ class WorkerServer:
             self._pool, maximum_concurrent_rpcs=rpc_threads,
             options=[("grpc.max_receive_message_length", 128 * 1024)],
         )
-        service = WorkerService(self.state, worker_id, worker_session, execute_streams, llm)
+        service = WorkerService(
+            self.state, worker_id, worker_session, execute_streams, llm,
+            needs_prompt_tokens=policy.needs_prompt_tokens,
+        )
         rpc.add_WorkerServiceServicer_to_server(service, self._server)
         self.port = self._server.add_insecure_port(address)
         if self.port == 0:

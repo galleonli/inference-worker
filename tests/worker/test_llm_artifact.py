@@ -9,7 +9,9 @@ import grpc
 from src.worker.generated import worker_pb2 as pb
 from src.worker.generated import worker_pb2_grpc as rpc
 from src.worker.llm import LatencyModel, LlmArtifact, LlmRequest, decode_request
+from src.worker.policy import TokenBudgetDeadline
 from src.worker.server import WorkerServer
+from src.worker.step_model import StepModel
 
 
 MODEL = LatencyModel(
@@ -87,8 +89,8 @@ class EstimateTests(unittest.TestCase):
 
 
 class LlmServerTests(unittest.TestCase):
-    def start(self, llm):
-        server = WorkerServer("127.0.0.1:0", llm=llm)
+    def start(self, llm, policy=None):
+        server = WorkerServer("127.0.0.1:0", llm=llm, policy=policy)
         server.start()
         self.addCleanup(server.stop)
         channel = grpc.insecure_channel(f"127.0.0.1:{server.port}")
@@ -132,6 +134,23 @@ class LlmServerTests(unittest.TestCase):
         stub = self.start(LlmArtifact(MODEL, execute=RecordingEngine()))
 
         messages = list(stub.Execute(llm_request("a", output_tokens=0), timeout=5))
+
+        self.assertEqual(messages[0].rejection.reason, pb.INVALID_INPUT)
+
+    def test_token_budget_worker_rejects_requests_without_a_prompt(self):
+        policy = TokenBudgetDeadline(4, StepModel(1_000_000, 0, 0), tokens_per_step=256)
+        stub = self.start(LlmArtifact(MODEL, execute=RecordingEngine()), policy)
+        payload = b'{"work_ns": 1}'
+        request = pb.ExecuteRequest(
+            worker_id="worker-1", expected_worker_session=1,
+            identity=pb.AttemptIdentity(
+                request_id="request-a", attempt_id="a", gateway_session="gateway-1",
+                artifact_id="synthetic-v1", input_sha256=hashlib.sha256(payload).digest(),
+            ),
+            payload=payload, remaining_budget_ns=5_000_000_000,
+        )
+
+        messages = list(stub.Execute(request, timeout=5))
 
         self.assertEqual(messages[0].rejection.reason, pb.INVALID_INPUT)
 

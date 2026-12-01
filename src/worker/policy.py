@@ -6,7 +6,9 @@ lock, so a policy only computes. It does no I/O and never waits.
 
 Every policy has a queue_capacity and rejects with OVERLOADED once that many
 records wait, so the number of active records never exceeds slots plus
-queue_capacity. The server sizes its RPC limits from the same value.
+queue_capacity. The server sizes its RPC limits from the same value. Every
+policy also says whether it needs_prompt_tokens; the server rejects requests
+without a prompt length as invalid input when the policy needs one.
 """
 
 from dataclasses import dataclass
@@ -60,6 +62,8 @@ class BoundedFifo:
     Queued records run in acceptance order. This is the default policy.
     """
 
+    needs_prompt_tokens = False
+
     def __init__(self, queue_capacity: int):
         self.queue_capacity = queue_capacity
 
@@ -79,6 +83,8 @@ class WorkCapFifo:
 
     Queued records run in acceptance order.
     """
+
+    needs_prompt_tokens = False
 
     def __init__(self, queue_capacity: int, max_queued_work_ns: int):
         self.queue_capacity = queue_capacity
@@ -109,6 +115,8 @@ class DeadlineAware:
     estimated work. Freed slots go to the queued record with the earliest
     deadline, which is the order the plan assumed.
     """
+
+    needs_prompt_tokens = False
 
     def __init__(self, queue_capacity: int):
         self.queue_capacity = queue_capacity
@@ -168,6 +176,8 @@ class TokenBudgetDeadline:
     The engine queues internally in arrival order, so the worker's own queue
     is used only once every slot is held, and it is served in arrival order.
     """
+
+    needs_prompt_tokens = True
 
     def __init__(self, queue_capacity: int, step_model: StepModel, tokens_per_step: int):
         self.queue_capacity = queue_capacity

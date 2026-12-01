@@ -110,6 +110,11 @@ queued record takes a freed slot. It only computes. The policy check sits
 where the original capacity check was, after the session, duplicate, closed,
 expired-deadline, and work checks, and before the record table check.
 
+Every policy also says whether it `needs_prompt_tokens`. When it does, the
+RPC handler rejects a request whose artifact has no prompt length,
+`synthetic-v1`, with `INVALID_INPUT`, the same path as a malformed payload,
+so admission never sees it.
+
 `load` holds the current time, the number of free slots, the remaining
 estimated work of each held slot, and the queued records' estimated work and
 deadlines in acceptance order. For `llm-v1` it also holds
@@ -204,6 +209,3 @@ OSDI 2024).
   prediction errs late and the policy errs towards rejecting.
 - The decoding count is taken at admission. Records that finish or start
   decoding while the candidate waits change the real step time.
-- Only `llm-v1` records have prompt tokens. The command line accepts the
-  policy only with an engine, but such a worker still accepts `synthetic-v1`
-  requests, and admitting one fails because it has no prompt length.
