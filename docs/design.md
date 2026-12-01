@@ -93,7 +93,9 @@ nothing else:
 - `cancel()` removing a record that had not started;
 - every `snapshot()`, even when the load is unchanged.
 
-Rejections and duplicate admissions do not advance it. A snapshot with
+Rejections and duplicate admissions do not advance it, and neither does
+recording a first output, because nothing a snapshot reports changes then. A
+snapshot with
 `state_seq = s` therefore already reflects every admission with
 `admission_seq <= s`. A snapshot reports `running_count`, the number of held
 slots, and `remaining_running_work_ns`, the sum over held slots of the

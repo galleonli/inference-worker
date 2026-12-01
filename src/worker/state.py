@@ -341,11 +341,11 @@ class WorkerState:
         """Record that a running attempt has produced its first output.
 
         From then on the record counts as decoding, not as pending prefill,
-        in the load that admission gives the policy.
+        in the load that admission gives the policy. state_seq does not
+        advance, because nothing a snapshot reports changes.
         """
         with self._lock:
             self._attempts[attempt_id].first_output_ns = monotonic_ns()
-            self._state_seq += 1
 
     def outcome(self, attempt_id: str) -> ExecutionOutcome | None:
         with self._lock:

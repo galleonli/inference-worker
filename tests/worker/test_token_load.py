@@ -74,6 +74,17 @@ class TokenLoadTests(unittest.TestCase):
         # b still waits in the queue, so its prompt is still pending.
         self.assertEqual((load.pending_prompt_tokens, load.decoding_count), (40, 1))
 
+    def test_first_output_does_not_advance_the_state_sequence(self):
+        state, _ = self.make_state(slots=1)
+        state.admit(llm_attempt("a", 100), 1)
+        state.start()
+        before = state.snapshot().state_seq
+
+        state.execution_limits("a").first_output()
+
+        # Only the second snapshot itself advances it.
+        self.assertEqual(state.snapshot().state_seq, before + 1)
+
     def test_finished_record_counts_in_neither(self):
         state, policy = self.make_state(slots=1)
         state.admit(llm_attempt("a", 100), 1)
