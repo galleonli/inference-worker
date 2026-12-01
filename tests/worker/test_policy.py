@@ -51,14 +51,14 @@ class BoundedFifoTests(unittest.TestCase):
         policy = BoundedFifo(queue_capacity=0)
         load = Load(now_ns=0, free_slot_count=1, slot_remaining_work_ns=[], queued=[])
 
-        reason = policy.rejection(load, RecordEstimate(10, None))
+        reason = policy.decide(load, RecordEstimate(10, None)).rejection
 
         self.assertIsNone(reason)
 
     def test_rejects_when_slots_are_held_and_queue_is_full(self):
         policy = BoundedFifo(queue_capacity=1)
 
-        reason = policy.rejection(full_load(RecordEstimate(10, None)), RecordEstimate(10, None))
+        reason = policy.decide(full_load(RecordEstimate(10, None)), RecordEstimate(10, None)).rejection
 
         self.assertEqual(reason, "OVERLOADED")
 
@@ -76,21 +76,21 @@ class WorkCapFifoTests(unittest.TestCase):
     def test_accepts_when_queued_work_reaches_cap_exactly(self):
         policy = WorkCapFifo(queue_capacity=4, max_queued_work_ns=30)
 
-        reason = policy.rejection(full_load(RecordEstimate(20, None)), RecordEstimate(10, None))
+        reason = policy.decide(full_load(RecordEstimate(20, None)), RecordEstimate(10, None)).rejection
 
         self.assertIsNone(reason)
 
     def test_rejects_when_queued_work_would_exceed_cap(self):
         policy = WorkCapFifo(queue_capacity=4, max_queued_work_ns=30)
 
-        reason = policy.rejection(full_load(RecordEstimate(20, None)), RecordEstimate(11, None))
+        reason = policy.decide(full_load(RecordEstimate(20, None)), RecordEstimate(11, None)).rejection
 
         self.assertEqual(reason, "OVERLOADED")
 
     def test_rejects_when_queue_is_full_even_under_work_cap(self):
         policy = WorkCapFifo(queue_capacity=1, max_queued_work_ns=1_000)
 
-        reason = policy.rejection(full_load(RecordEstimate(1, None)), RecordEstimate(1, None))
+        reason = policy.decide(full_load(RecordEstimate(1, None)), RecordEstimate(1, None)).rejection
 
         self.assertEqual(reason, "OVERLOADED")
 
@@ -98,7 +98,7 @@ class WorkCapFifoTests(unittest.TestCase):
         policy = WorkCapFifo(queue_capacity=0, max_queued_work_ns=0)
         load = Load(now_ns=0, free_slot_count=1, slot_remaining_work_ns=[], queued=[])
 
-        reason = policy.rejection(load, RecordEstimate(1_000, None))
+        reason = policy.decide(load, RecordEstimate(1_000, None)).rejection
 
         self.assertIsNone(reason)
 
@@ -132,7 +132,7 @@ class DeadlineAwareTests(unittest.TestCase):
         load = full_load(RecordEstimate(10, 30))
 
         # Planned: candidate 10..20, then the queued record 20..30.
-        reason = policy.rejection(load, RecordEstimate(10, 20))
+        reason = policy.decide(load, RecordEstimate(10, 20)).rejection
 
         self.assertIsNone(reason)
 
@@ -140,7 +140,7 @@ class DeadlineAwareTests(unittest.TestCase):
         policy = DeadlineAware(queue_capacity=4)
         load = Load(now_ns=100, free_slot_count=1, slot_remaining_work_ns=[], queued=[])
 
-        reason = policy.rejection(load, RecordEstimate(50, 149))
+        reason = policy.decide(load, RecordEstimate(50, 149)).rejection
 
         self.assertEqual(reason, "DEADLINE_INFEASIBLE")
 
@@ -149,7 +149,7 @@ class DeadlineAwareTests(unittest.TestCase):
         load = full_load(RecordEstimate(10, 25))
 
         # The candidate would run 10..20 and push the queued record to 20..30.
-        reason = policy.rejection(load, RecordEstimate(10, 20))
+        reason = policy.decide(load, RecordEstimate(10, 20)).rejection
 
         self.assertEqual(reason, "DEADLINE_INFEASIBLE")
 
@@ -157,7 +157,7 @@ class DeadlineAwareTests(unittest.TestCase):
         policy = DeadlineAware(queue_capacity=1)
         load = full_load(RecordEstimate(10, None))
 
-        reason = policy.rejection(load, RecordEstimate(10, None))
+        reason = policy.decide(load, RecordEstimate(10, None)).rejection
 
         self.assertEqual(reason, "OVERLOADED")
 
@@ -166,7 +166,7 @@ class DeadlineAwareTests(unittest.TestCase):
         load = full_load(slot_remaining_work_ns=(100, 10))
 
         # Only the slot free at 10 lets the candidate end by 70.
-        reason = policy.rejection(load, RecordEstimate(50, 70))
+        reason = policy.decide(load, RecordEstimate(50, 70)).rejection
 
         self.assertIsNone(reason)
 
@@ -174,7 +174,7 @@ class DeadlineAwareTests(unittest.TestCase):
         policy = DeadlineAware(queue_capacity=4)
         load = full_load(RecordEstimate(10, 30))
 
-        reason = policy.rejection(load, RecordEstimate(1_000, None))
+        reason = policy.decide(load, RecordEstimate(1_000, None)).rejection
 
         self.assertIsNone(reason)
 
@@ -197,10 +197,10 @@ class FirstTokenDeadlineTests(unittest.TestCase):
 
         # Planned: the candidate starts at 10 and its first token comes at 15;
         # its work runs to 110, past the deadline, which does not matter.
-        reason = policy.rejection(
+        reason = policy.decide(
             full_load(slot_remaining_work_ns=(10,)),
             RecordEstimate(100, 20, estimated_first_token_ns=5),
-        )
+        ).rejection
 
         self.assertIsNone(reason)
 
@@ -211,14 +211,14 @@ class FirstTokenDeadlineTests(unittest.TestCase):
         )
 
         # The queued record runs 10..110, so the candidate's first token comes at 120.
-        reason = policy.rejection(load, RecordEstimate(10, 50, estimated_first_token_ns=10))
+        reason = policy.decide(load, RecordEstimate(10, 50, estimated_first_token_ns=10)).rejection
 
         self.assertEqual(reason, "DEADLINE_INFEASIBLE")
 
     def test_without_a_first_token_estimate_the_whole_work_must_fit(self):
         policy = DeadlineAware(queue_capacity=4)
 
-        reason = policy.rejection(full_load(slot_remaining_work_ns=(10,)), RecordEstimate(100, 20))
+        reason = policy.decide(full_load(slot_remaining_work_ns=(10,)), RecordEstimate(100, 20)).rejection
 
         self.assertEqual(reason, "DEADLINE_INFEASIBLE")
 

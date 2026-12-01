@@ -2,6 +2,7 @@
 
 import unittest
 
+from src.worker.policy import ACCEPT
 from src.worker.state import Attempt, WorkerState
 
 
@@ -14,10 +15,10 @@ class RecordingPolicy:
         self.loads = []
         self.candidates = []
 
-    def rejection(self, load, candidate):
+    def decide(self, load, candidate):
         self.loads.append(load)
         self.candidates.append(candidate)
-        return None
+        return ACCEPT
 
     def next_index(self, queued):
         return 0

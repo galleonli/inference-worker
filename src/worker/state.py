@@ -214,9 +214,9 @@ class WorkerState:
                     record.first_output_ns is not None for record in self._slots
                 ),
             )
-            reason = self._policy.rejection(load, _estimate(attempt, deadline_ns))
-            if reason is not None:
-                raise AdmissionRejected(reason)
+            decision = self._policy.decide(load, _estimate(attempt, deadline_ns))
+            if decision.rejection is not None:
+                raise AdmissionRejected(decision.rejection)
             if len(self._attempts) >= self._record_capacity:
                 raise AdmissionRejected("METADATA_CAPACITY")
             self._state_seq += 1

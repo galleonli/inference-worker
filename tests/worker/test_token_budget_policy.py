@@ -30,12 +30,12 @@ class TokenBudgetDeadlineTests(unittest.TestCase):
     def test_full_queue_is_overloaded(self):
         full = load(free_slot_count=0, queued=[candidate(1), candidate(1)])
 
-        self.assertEqual(self.policy.rejection(full, candidate(1)), "OVERLOADED")
+        self.assertEqual(self.policy.decide(full, candidate(1)).rejection, "OVERLOADED")
 
     def test_no_room_for_prefill_is_infeasible_even_without_a_deadline(self):
         decoding_fills_the_budget = load(decoding_count=300)
 
-        reason = self.policy.rejection(decoding_fills_the_budget, candidate(1))
+        reason = self.policy.decide(decoding_fills_the_budget, candidate(1)).rejection
 
         self.assertEqual(reason, "DEADLINE_INFEASIBLE")
 
@@ -43,19 +43,19 @@ class TokenBudgetDeadlineTests(unittest.TestCase):
         # 150 pending + 50 own tokens at 100 per step: two steps.
         deadline_ns = 1_000 + 2 * self.step_ns
 
-        reason = self.policy.rejection(load(150, 200), candidate(50, deadline_ns))
+        reason = self.policy.decide(load(150, 200), candidate(50, deadline_ns)).rejection
 
         self.assertIsNone(reason)
 
     def test_first_token_one_nanosecond_late_is_infeasible(self):
         deadline_ns = 1_000 + 2 * self.step_ns - 1
 
-        reason = self.policy.rejection(load(150, 200), candidate(50, deadline_ns))
+        reason = self.policy.decide(load(150, 200), candidate(50, deadline_ns)).rejection
 
         self.assertEqual(reason, "DEADLINE_INFEASIBLE")
 
     def test_candidate_without_a_deadline_is_accepted_however_late(self):
-        reason = self.policy.rejection(load(1_000_000, 200), candidate(50))
+        reason = self.policy.decide(load(1_000_000, 200), candidate(50)).rejection
 
         self.assertIsNone(reason)
 
@@ -64,8 +64,8 @@ class TokenBudgetDeadlineTests(unittest.TestCase):
         two_steps_ns = 1_000 + 2 * self.step_ns
         three_steps_ns = 1_000 + 3 * self.step_ns
 
-        late = self.policy.rejection(load(0, 200), candidate(250, two_steps_ns))
-        on_time = self.policy.rejection(load(0, 200), candidate(250, three_steps_ns))
+        late = self.policy.decide(load(0, 200), candidate(250, two_steps_ns)).rejection
+        on_time = self.policy.decide(load(0, 200), candidate(250, three_steps_ns)).rejection
 
         self.assertEqual(late, "DEADLINE_INFEASIBLE")
         self.assertIsNone(on_time)

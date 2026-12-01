@@ -104,11 +104,12 @@ minus elapsed time, floored at zero, for a started one.
 
 ## Policies
 
-A policy is asked two questions under the lock: `rejection(load, candidate)`
-returns a rejection reason or `None`, and `next_index(queued)` returns which
-queued record takes a freed slot. It only computes. The policy check sits
-where the original capacity check was, after the session, duplicate, closed,
-expired-deadline, and work checks, and before the record table check.
+A policy is asked two questions under the lock: `decide(load, candidate)`
+returns a `Decision`, whose `rejection` is a rejection reason or `None` to
+accept, and `next_index(queued)` returns which queued record takes a freed
+slot. It only computes. The policy check sits where the original capacity
+check was, after the session, duplicate, closed, expired-deadline, and work
+checks, and before the record table check.
 
 Every policy also says whether it `needs_prompt_tokens`. When it does, the
 RPC handler rejects a request whose artifact has no prompt length,

@@ -1,8 +1,9 @@
 """Admission and queue-order policies for WorkerState.
 
-A policy answers two questions: whether to accept a new attempt, and which
-queued record takes a freed slot. WorkerState calls it while holding the state
-lock, so a policy only computes. It does no I/O and never waits.
+A policy answers two questions: whether to accept a new attempt, decide(),
+and which queued record takes a freed slot, next_index(). WorkerState calls it
+while holding the state lock, so a policy only computes. It does no I/O and
+never waits.
 
 Every policy has a queue_capacity and rejects with OVERLOADED once that many
 records wait, so the number of active records never exceeds slots plus
@@ -56,6 +57,16 @@ class Load:
     decoding_count: int = 0
 
 
+@dataclass(frozen=True)
+class Decision:
+    """A policy's answer for one candidate."""
+    # None accepts the candidate; otherwise the reason it is rejected.
+    rejection: str | None
+
+
+ACCEPT = Decision(None)
+
+
 class BoundedFifo:
     """Accept while a slot is free or the queue is shorter than queue_capacity.
 
@@ -67,11 +78,11 @@ class BoundedFifo:
     def __init__(self, queue_capacity: int):
         self.queue_capacity = queue_capacity
 
-    def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
-        """Return the rejection reason for candidate, or None to accept it."""
+    def decide(self, load: Load, candidate: RecordEstimate) -> Decision:
+        """Reject with OVERLOADED when the queue is full."""
         if _queue_full(load, self.queue_capacity):
-            return "OVERLOADED"
-        return None
+            return Decision("OVERLOADED")
+        return ACCEPT
 
     def next_index(self, queued: list[RecordEstimate]) -> int:
         """Return the index of the queued record that takes a freed slot."""
@@ -90,16 +101,16 @@ class WorkCapFifo:
         self.queue_capacity = queue_capacity
         self.max_queued_work_ns = max_queued_work_ns
 
-    def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
-        """Return OVERLOADED when the queue is full or would exceed the work cap."""
+    def decide(self, load: Load, candidate: RecordEstimate) -> Decision:
+        """Reject with OVERLOADED when the queue is full or would exceed the work cap."""
         if _queue_full(load, self.queue_capacity):
-            return "OVERLOADED"
+            return Decision("OVERLOADED")
         if load.free_slot_count > 0:
-            return None
+            return ACCEPT
         queued_work_ns = sum(record.estimated_work_ns for record in load.queued)
         if queued_work_ns + candidate.estimated_work_ns > self.max_queued_work_ns:
-            return "OVERLOADED"
-        return None
+            return Decision("OVERLOADED")
+        return ACCEPT
 
     def next_index(self, queued: list[RecordEstimate]) -> int:
         """Return the index of the queued record that takes a freed slot."""
@@ -121,15 +132,15 @@ class DeadlineAware:
     def __init__(self, queue_capacity: int):
         self.queue_capacity = queue_capacity
 
-    def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
-        """Return the rejection reason for candidate, or None to accept it.
+    def decide(self, load: Load, candidate: RecordEstimate) -> Decision:
+        """Accept candidate, or reject it with a reason.
 
         OVERLOADED means the queue is full. DEADLINE_INFEASIBLE means some
         planned record, queued or the candidate, would produce its first
         output after its deadline.
         """
         if _queue_full(load, self.queue_capacity):
-            return "OVERLOADED"
+            return Decision("OVERLOADED")
         # A min-heap of the times at which each slot becomes free.
         slot_free_ns = [load.now_ns] * load.free_slot_count
         slot_free_ns += [load.now_ns + work for work in load.slot_remaining_work_ns]
@@ -141,9 +152,9 @@ class DeadlineAware:
             start_ns = slot_free_ns[0]
             first_output_ns = start_ns + record.first_output_after_ns()
             if record.deadline_ns is not None and first_output_ns > record.deadline_ns:
-                return "DEADLINE_INFEASIBLE"
+                return Decision("DEADLINE_INFEASIBLE")
             heapq.heapreplace(slot_free_ns, start_ns + record.estimated_work_ns)
-        return None
+        return ACCEPT
 
     def next_index(self, queued: list[RecordEstimate]) -> int:
         """Return the index of the queued record with the earliest deadline."""
@@ -184,25 +195,25 @@ class TokenBudgetDeadline:
         self.step_model = step_model
         self.tokens_per_step = tokens_per_step
 
-    def rejection(self, load: Load, candidate: RecordEstimate) -> str | None:
-        """Return the rejection reason for candidate, or None to accept it.
+    def decide(self, load: Load, candidate: RecordEstimate) -> Decision:
+        """Accept candidate, or reject it with a reason.
 
         OVERLOADED means the queue is full. DEADLINE_INFEASIBLE means the
         decoding records leave no budget for prefill, or the candidate's first
         token is predicted after its deadline.
         """
         if _queue_full(load, self.queue_capacity):
-            return "OVERLOADED"
+            return Decision("OVERLOADED")
         prefill_room = self.tokens_per_step - load.decoding_count
         if prefill_room <= 0:
-            return "DEADLINE_INFEASIBLE"
+            return Decision("DEADLINE_INFEASIBLE")
         steps = math.ceil((load.pending_prompt_tokens + candidate.prompt_tokens) / prefill_room)
         first_output_ns = load.now_ns + steps * self.step_model.step_ns(
             load.decoding_count, prefill_room,
         )
         if candidate.deadline_ns is not None and first_output_ns > candidate.deadline_ns:
-            return "DEADLINE_INFEASIBLE"
-        return None
+            return Decision("DEADLINE_INFEASIBLE")
+        return ACCEPT
 
     def next_index(self, queued: list[RecordEstimate]) -> int:
         """Return the index of the queued record that takes a freed slot."""
