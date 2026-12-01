@@ -17,6 +17,7 @@ from .generated import worker_pb2 as pb
 from .generated import worker_pb2_grpc as rpc
 from .llm import LLM_ARTIFACT_ID, LatencyModel, LlmArtifact, decode_request
 from .policy import BoundedFifo, DeadlineAware, TokenBudgetDeadline, WorkCapFifo
+from .prediction_log import PredictionLog
 from .state import AdmissionRejected, Attempt, WorkerClosed, WorkerState
 from .step_model import StepModel
 
@@ -270,14 +271,18 @@ class WorkerServer:
         self, address="127.0.0.1:50051", worker_id="worker-1", worker_session=1,
         queue_capacity=4, record_capacity=1024, execute=execute_synthetic,
         *, retention_ns=60_000_000_000, slots=1, policy=None, llm: LlmArtifact | None = None,
+        prediction_log: Path | None = None,
     ):
+        """prediction_log, if given, is a CSV file for the policy's predictions; see PredictionLog."""
         if not valid_id(worker_id) or not 0 < worker_session < 2**64:
             raise ValueError("invalid worker identity")
         if policy is None:
             policy = BoundedFifo(queue_capacity)
+        self._prediction_log = None if prediction_log is None else PredictionLog(prediction_log)
         self.state = WorkerState(
             worker_id, worker_session, queue_capacity, slots=slots, policy=policy,
             record_capacity=record_capacity, retention_ns=retention_ns,
+            prediction_log=self._prediction_log,
         )
         # Every admitted attempt holds its Execute stream until it ends, and the
         # policy admits at most slots + policy.queue_capacity of them, so the
@@ -328,6 +333,9 @@ class WorkerServer:
         self._pool.shutdown(wait=True)
         if any(thread.is_alive() for thread in self._threads):
             raise TimeoutError("executor did not stop; release any test barriers")
+        # Every record has ended by now, so the log holds them all.
+        if self._prediction_log is not None:
+            self._prediction_log.close()
 
 
 def main():
@@ -351,6 +359,10 @@ def main():
     parser.add_argument(
         "--calibrate", action="store_true",
         help="with token-budget, correct predicted waits by the actual ones",
+    )
+    parser.add_argument(
+        "--prediction-log", type=Path,
+        help="with token-budget, a CSV file with one row per accepted request",
     )
     parser.add_argument(
         "--engine-url", help="serve llm-v1 through the vllm serve process at this URL",
@@ -381,8 +393,8 @@ def main():
         parser.error("--tokens-per-step goes with --policy token-budget")
     if args.policy == "token-budget" and (args.engine_url is None or args.tokens_per_step < 1):
         parser.error("--policy token-budget needs --engine-url and a positive --tokens-per-step")
-    if args.policy != "token-budget" and args.calibrate:
-        parser.error("--calibrate goes with --policy token-budget")
+    if args.policy != "token-budget" and (args.calibrate or args.prediction_log is not None):
+        parser.error("--calibrate and --prediction-log go with --policy token-budget")
     llm = None
     if args.engine_url is not None:
         try:
@@ -409,7 +421,7 @@ def main():
     server = WorkerServer(
         args.address, args.worker_id, args.session, args.queue_capacity, args.record_capacity,
         retention_ns=args.retention_seconds * 1_000_000_000, slots=args.slots, policy=policy,
-        llm=llm,
+        llm=llm, prediction_log=args.prediction_log,
     )
     stopped = Event()
     signal.signal(signal.SIGINT, lambda *_: stopped.set())

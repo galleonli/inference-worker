@@ -8,6 +8,7 @@ from threading import Condition, Event, Lock
 from time import monotonic_ns
 
 from .policy import BoundedFifo, Load, Policy, Prediction, RecordEstimate
+from .prediction_log import PredictionLog, PredictionRow
 
 
 @dataclass(frozen=True)
@@ -140,7 +141,7 @@ class WorkerState:
     BoundedFifo(queue_capacity), which is the original rule. A given policy
     carries its own queue_capacity. When the policy predicts an accepted
     record's first output, the state reports the record's actual wait back to
-    it.
+    it and, if prediction_log is given, logs the record once it ends.
 
     Invariants, all under the lock:
     - At most `slots` records hold a slot, kept in reservation order. A slot
@@ -157,6 +158,7 @@ class WorkerState:
         self, worker_id: str, worker_session: int, queue_capacity: int,
         *, slots: int = 1, policy: Policy | None = None,
         record_capacity: int = 1024, retention_ns: int = 60_000_000_000,
+        prediction_log: PredictionLog | None = None,
     ):
         if queue_capacity < 0:
             raise ValueError("queue_capacity must be nonnegative")
@@ -169,6 +171,7 @@ class WorkerState:
         self._policy = policy if policy is not None else BoundedFifo(queue_capacity)
         self._record_capacity = record_capacity
         self._retention_ns = retention_ns
+        self._prediction_log = prediction_log
         self._state_seq = 0
         self._slot_count = slots
         self._slots: list[_Record] = []
@@ -269,7 +272,7 @@ class WorkerState:
                     ):
                         record.cancelled = True
                         self._retain(record, now_ns)
-                        self._record_ended(record, now_ns)
+                        self._record_ended(record, now_ns, "expired")
                         record.response_ready.set()
                         self._state_seq += 1
                         self._release_slot(record)
@@ -310,7 +313,7 @@ class WorkerState:
                 execution_duration_ns=now_ns - record.started_ns,
             )
             self._retain(record, now_ns)
-            self._record_ended(record, now_ns)
+            self._record_ended(record, now_ns, "completed" if error is None else "failed")
             self._release_slot(record)
             record.response_ready.set()
             self._ready.notify()
@@ -337,7 +340,7 @@ class WorkerState:
             record.cancelled = True
             now_ns = monotonic_ns()
             self._retain(record, now_ns)
-            self._record_ended(record, now_ns)
+            self._record_ended(record, now_ns, "cancelled")
             self._state_seq += 1
             self._ready.notify()
             return True
@@ -396,18 +399,28 @@ class WorkerState:
             self._slots.append(self._queue[index])
             del self._queue[index]
 
-    def _record_ended(self, record: _Record, now_ns: int) -> None:
-        # A record with a prediction that ends without a first output once its
-        # deadline has passed was stopped at the deadline, and the policy gets
-        # the time it had waited by then as its actual wait. Records with a
-        # first output were reported when it came.
+    def _record_ended(self, record: _Record, now_ns: int, ending: str) -> None:
+        # Only records with a prediction are reported. One that ends without a
+        # first output once its deadline has passed was stopped at the
+        # deadline, and the policy gets the time it had waited by then as its
+        # actual wait. Records with a first output were reported when it came.
+        if record.prediction is None:
+            return
         if (
-            record.prediction is not None and record.first_output_ns is None
+            record.first_output_ns is None
             and record.deadline_ns is not None and now_ns >= record.deadline_ns
         ):
             self._policy.record_wait(
                 record.prediction.wait_ns, now_ns - record.admitted_ns, _budget_ns(record),
             )
+        if self._prediction_log is not None:
+            actual_wait_ns = None
+            if record.first_output_ns is not None:
+                actual_wait_ns = record.first_output_ns - record.admitted_ns
+            self._prediction_log.add(PredictionRow(
+                record.attempt.attempt_id, record.prediction.wait_ns,
+                record.prediction.correction, actual_wait_ns, _budget_ns(record), ending,
+            ))
 
     def _pending_prompt_tokens(self) -> int:
         # Every active record without a first output still needs its prompt

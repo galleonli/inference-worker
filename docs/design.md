@@ -213,6 +213,14 @@ samples)`, and 1 while there are fewer than 16. The four numbers are named
 constants in `policy.py`. Without `calibrate` the correction is always 1,
 which is the uncalibrated policy.
 
+**Prediction log.** Given a file, `WorkerServer` writes one CSV row per
+accepted record that the policy made a prediction for, once the record
+ends: `attempt_id`, the uncorrected `predicted_wait_ns`, the `correction`
+applied at admission, `actual_wait_ns` (empty without a first output),
+`budget_ns` (empty without a deadline), and `ending` (`completed`, `failed`,
+`expired`, or `cancelled`). The state only queues a row while it holds its
+lock; a thread of the log's own writes it to the file.
+
 **The step model.** `StepModel` says how long one engine step takes:
 `step_base_ns + ns_per_decoding_sequence * decoding records +
 ns_per_prefill_token * prompt tokens`. `bench/step_model.py` fits it on an
