@@ -101,6 +101,44 @@ class ComparePoliciesTests(unittest.TestCase):
             self.assertNotEqual(row["p50_ttft_ms"], "")
         self.assertEqual(len(engine.requests), sum(int(row["success"]) for row in rows))
 
+    def test_token_budget_worker_serves_requests_that_fit_the_budget(self):
+        engine = FakeEngine(ns_per_output_token=1_000_000)
+        engine.start()
+        self.addCleanup(engine.stop)
+        with TemporaryDirectory() as directory:
+            trace = Path(directory) / "trace.csv"
+            output = Path(directory) / "comparison.csv"
+            latency_model = Path(directory) / "latency.json"
+            step_model = Path(directory) / "step_model.json"
+            write_trace(trace)
+            latency_model.write_text(json.dumps({
+                "prefill_ns_per_prompt_token": 1_000, "prefill_base_ns": 1_000_000,
+                "ns_per_output_token": 1_000_000,
+            }), encoding="utf-8")
+            # One step takes 1 ms however full, so every first token is predicted
+            # well inside the 2 s deadline.
+            step_model.write_text(json.dumps({
+                "step_base_ns": 1_000_000, "ns_per_decoding_sequence": 0,
+                "ns_per_prefill_token": 0,
+            }), encoding="utf-8")
+            command = [
+                sys.executable, "-m", "bench.synthetic.compare_policies",
+                "--trace", str(trace), "--output", str(output),
+                "--duration-s", "10", "--rates", "50", "--seeds", "3",
+                "--artifact", "llm-v1", "--engine-url", engine.url,
+                "--latency-model", str(latency_model), "--configs", "token-budget",
+                "--step-model", str(step_model), "--tokens-per-step", "256",
+                "--slots", "4", "--queue-capacity", "16", "--record-capacity", "64",
+            ]
+
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, timeout=60)
+
+            with output.open(newline="", encoding="utf-8") as file:
+                rows = list(csv.DictReader(file))
+
+        self.assertEqual([row["config"] for row in rows], ["token-budget"])
+        self.assertEqual(rows[0]["success"], "10")
+
 
 if __name__ == "__main__":
     unittest.main()

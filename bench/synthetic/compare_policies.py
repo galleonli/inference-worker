@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each configuration is a worker policy, optionally with a fixed assumed output length.
 CONFIG_POLICIES = {
     "passthrough": "fifo", "fifo": "fifo", "work-cap": "work-cap", "deadline": "deadline",
-    "deadline-assumed": "deadline",
+    "deadline-assumed": "deadline", "token-budget": "token-budget",
 }
 SUMMARY_FIELDS = [
     "request_count", "goodput_per_second", "p95_success_latency_ms",
@@ -113,6 +113,10 @@ def worker_command(
         ]
     if config == "deadline-assumed":
         command += ["--assumed-output-tokens", str(args.assumed_output_tokens)]
+    if config == "token-budget":
+        command += [
+            "--step-model", str(args.step_model), "--tokens-per-step", str(args.tokens_per_step),
+        ]
     return command
 
 
@@ -245,6 +249,8 @@ def parse_arguments() -> argparse.Namespace:
         help="configurations whose per-request TTFT and TPOT are saved next to the workload",
     )
     engine.add_argument("--assumed-output-tokens", type=int, help="for deadline-assumed")
+    engine.add_argument("--step-model", type=Path, help="for token-budget")
+    engine.add_argument("--tokens-per-step", type=int, help="for token-budget")
     args = parser.parse_args()
     if args.duration_s <= 0 or min(args.rates) <= 0:
         parser.error("--duration-s and every rate must be positive")
@@ -255,6 +261,10 @@ def parse_arguments() -> argparse.Namespace:
         args.artifact != "llm-v1" or args.assumed_output_tokens is None
     ):
         parser.error("deadline-assumed needs llm-v1 and --assumed-output-tokens")
+    if "token-budget" in args.configs and (
+        args.artifact != "llm-v1" or args.step_model is None or args.tokens_per_step is None
+    ):
+        parser.error("token-budget needs llm-v1, --step-model and --tokens-per-step")
     return args
 
 
