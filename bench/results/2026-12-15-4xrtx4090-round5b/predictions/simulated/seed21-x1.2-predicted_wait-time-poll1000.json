@@ -24,18 +24,18 @@
     "request_count": 7605,
     "measurement_window_ns": 66710526316,
     "status_counts": {
-      "success": 6954,
-      "rejected": 611,
-      "execution_failed": 40
+      "success": 6935,
+      "rejected": 602,
+      "execution_failed": 68
     },
     "rejection_reasons": {
-      "DEADLINE_INFEASIBLE": 611
+      "DEADLINE_INFEASIBLE": 602
     },
-    "goodput_per_second": 104.24142011801423,
-    "rejection_rate": 0.08034188034188035,
+    "goodput_per_second": 103.95660749474096,
+    "rejection_rate": 0.07915844838921762,
     "timeout_rate": 0.0,
-    "p95_success_latency_ms": 9617.08308,
-    "p99_success_latency_ms": 11646.384256,
+    "p95_success_latency_ms": 9352.375941,
+    "p99_success_latency_ms": 11274.038136,
     "max_send_lag_ms": 0.0,
     "receipt_count": 0,
     "request_bytes": 0,
@@ -45,36 +45,36 @@
     "snapshot_request_bytes": 0,
     "snapshot_response_bytes": 0,
     "max_sampled_queued_count": null,
-    "slo_met_count": 6954,
-    "slo_met_share": 0.9143984220907297,
-    "slo_goodput_per_second": 104.24142011801423,
-    "slo_token_goodput_per_second": 29846.803944678984,
-    "p50_ttft_ms": 1682.040207,
-    "p50_tpot_ms": 45.77793076973684,
-    "p95_ttft_ms": 1947.834448,
-    "p95_tpot_ms": 46.221135757142854,
-    "p99_ttft_ms": 1982.039991,
-    "p99_tpot_ms": 46.498845595419844,
+    "slo_met_count": 6935,
+    "slo_met_share": 0.9119000657462196,
+    "slo_goodput_per_second": 103.95660749474096,
+    "slo_token_goodput_per_second": 29768.600394383375,
+    "p50_ttft_ms": 1682.264036,
+    "p50_tpot_ms": 44.219448837398375,
+    "p95_ttft_ms": 1946.006744,
+    "p95_tpot_ms": 44.7014676641791,
+    "p99_ttft_ms": 1983.025034,
+    "p99_tpot_ms": 45.01502307142857,
     "output_token_mismatch_count": 0,
     "replica_request_counts": [
-      1910,
-      1906,
-      1830,
-      1959
+      1893,
+      1811,
+      1995,
+      1906
     ],
     "replica_slo_goodput_per_second": [
-      26.037869822403035,
-      26.2177514792072,
-      26.142800788872133,
-      25.842998027531856
+      26.172781065006163,
+      26.082840236604078,
+      25.753057199129774,
+      25.947928994000954
     ],
     "replica_accepted_prompt_tokens": [
-      249373,
-      250261,
-      248024,
-      249674
+      248520,
+      249442,
+      252898,
+      247503
     ],
-    "prompt_token_imbalance": 1.0037219301095321,
+    "prompt_token_imbalance": 1.013250691381792,
     "p50_send_lateness_ms": 0.0,
     "p99_send_lateness_ms": 0.0,
     "p50_decision_us": null,

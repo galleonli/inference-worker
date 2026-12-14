@@ -1,14 +1,14 @@
-decode N=1: median TPOT 15.96 ms
-decode N=16: median TPOT 16.36 ms
-decode N=32: median TPOT 17.98 ms
-decode N=64: median TPOT 18.76 ms
-decode N=128: median TPOT 21.49 ms
-decode N=192: median TPOT 25.12 ms
-decode N=256: median TPOT 32.23 ms
-prefill L=128: median TTFT 42.13 ms
-prefill L=256: median TTFT 40.49 ms
-prefill L=512: median TTFT 62.79 ms
-prefill L=1024: median TTFT 110.03 ms
-prefill L=1536: median TTFT 158.63 ms
-prefill L=2000: median TTFT 204.63 ms
-{"step_base_ns": 15326952.788125603, "ns_per_decoding_sequence": 58946.89057843083, "ns_per_prefill_token": 89902.88508619372, "tokens_per_step": 330, "tpot_slo_ms": 50}
+decode N=1: median TPOT 15.97 ms
+decode N=16: median TPOT 16.39 ms
+decode N=32: median TPOT 17.86 ms
+decode N=64: median TPOT 18.73 ms
+decode N=128: median TPOT 21.11 ms
+decode N=192: median TPOT 25.22 ms
+decode N=256: median TPOT 32.65 ms
+prefill L=128: median TTFT 26.84 ms
+prefill L=256: median TTFT 33.87 ms
+prefill L=512: median TTFT 55.74 ms
+prefill L=1024: median TTFT 104.02 ms
+prefill L=1536: median TTFT 152.32 ms
+prefill L=2000: median TTFT 200.17 ms
+{"step_base_ns": 15208714.081800697, "ns_per_decoding_sequence": 60172.49936552485, "ns_per_prefill_token": 93332.54062762787, "tokens_per_step": 319, "tpot_slo_ms": 50}

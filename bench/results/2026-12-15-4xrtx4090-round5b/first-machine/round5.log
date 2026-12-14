@@ -1,0 +1,55 @@
+workload seed21-rate114.json sha256 30ffa0916fbb67917d19d308be6c171faf2332c02fffe49cee1f629c77e8fe08
+== 1 seed21-x1.2-round_robin-seq-poll50
+Traceback (most recent call last):
+  File "/root/inference-worker/src/router/router.py", line 266, in _poll_loop
+    snapshot, sent_ns = self._poll(replica)
+                        ^^^^^^^^^^^^^^^^^^^
+  File "/root/inference-worker/src/router/router.py", line 260, in _poll
+    return replica.stub.GetWorkerState(request, timeout=1), sent_ns
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/inference-worker/.venv/lib/python3.12/site-packages/grpc/_channel.py", line 1168, in __call__
+    return _end_unary_response_blocking(state, call, False, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/inference-worker/.venv/lib/python3.12/site-packages/grpc/_channel.py", line 999, in _end_unary_response_blocking
+    raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+	status = StatusCode.DEADLINE_EXCEEDED
+	details = "Deadline Exceeded"
+	debug_error_string = "DEADLINE_EXCEEDED:Deadline Exceeded"
+>
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/inference-worker/bench/multi/replay.py", line 225, in <module>
+    main()
+  File "/root/inference-worker/bench/multi/replay.py", line 210, in main
+    report = asyncio.run(replay(
+             ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/runners.py", line 194, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/base_events.py", line 687, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/root/inference-worker/bench/multi/replay.py", line 142, in replay
+    router.stop()
+  File "/root/inference-worker/src/router/router.py", line 221, in stop
+    raise RuntimeError("polling a replica failed") from self._poll_error
+RuntimeError: polling a replica failed
+Traceback (most recent call last):
+  File "/root/inference-worker/bench/results/2026-12-15-4xrtx4090-round5b/scripts/round5.py", line 120, in <module>
+    main()
+  File "/root/inference-worker/bench/results/2026-12-15-4xrtx4090-round5b/scripts/round5.py", line 113, in main
+    replay(
+  File "/root/inference-worker/bench/results/2026-12-15-4xrtx4090-round5b/scripts/round5.py", line 76, in replay
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/root/inference-worker/.venv/bin/python', '-m', 'bench.multi.replay', '--workload', '/root/results/runs/workloads/seed21-rate114.json', '--output', '/root/results/runs/seed21-x1.2-round_robin-seq-poll50.partial.json', '--request-timings', '/root/results/runs/seed21-x1.2-round_robin-seq-poll50-requests.csv', '--session', '1', '--strategy', 'round_robin', '--accounting', 'seq', '--poll-interval-ms', '50', '--seed', '0', '--replica=worker-0=127.0.0.1:50061', '--replica=worker-1=127.0.0.1:50062', '--replica=worker-2=127.0.0.1:50063', '--replica=worker-3=127.0.0.1:50064']' returned non-zero exit status 1.

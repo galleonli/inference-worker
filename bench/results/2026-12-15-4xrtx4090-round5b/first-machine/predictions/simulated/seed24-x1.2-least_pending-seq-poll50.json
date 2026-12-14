@@ -1,0 +1,84 @@
+{
+  "mode": "simulated-routed",
+  "replica_count": 4,
+  "strategy": "least_pending",
+  "accounting": "seq",
+  "poll_interval_ms": 50,
+  "seed": 0,
+  "workload": {
+    "artifact_id": "llm-v1",
+    "source": "BurstGPT",
+    "trace_start_s": 3752320.1277014655,
+    "trace_duration_s": 2400.0,
+    "rate_per_second": 62.4,
+    "count": 4270,
+    "window_ns": 68429487180,
+    "ttft_slo_ns": 2000000000,
+    "tpot_slo_ns": 50000000,
+    "timeout_ns": 300000000000,
+    "max_model_len": 32768,
+    "failed_request_count": 7,
+    "adjusted_token_count": 0
+  },
+  "summary": {
+    "request_count": 4270,
+    "measurement_window_ns": 68429487180,
+    "status_counts": {
+      "success": 4226,
+      "rejected": 44
+    },
+    "rejection_reasons": {
+      "DEADLINE_INFEASIBLE": 44
+    },
+    "goodput_per_second": 61.757002341457564,
+    "rejection_rate": 0.010304449648711944,
+    "timeout_rate": 0.0,
+    "p95_success_latency_ms": 4983.917142,
+    "p99_success_latency_ms": 15167.450892,
+    "max_send_lag_ms": 0.0,
+    "receipt_count": 0,
+    "request_bytes": 0,
+    "response_bytes": 0,
+    "snapshot_count": 0,
+    "snapshot_error_count": 0,
+    "snapshot_request_bytes": 0,
+    "snapshot_response_bytes": 0,
+    "max_sampled_queued_count": null,
+    "slo_met_count": 4226,
+    "slo_met_share": 0.9896955503512881,
+    "slo_goodput_per_second": 61.757002341457564,
+    "slo_token_goodput_per_second": 25592.183606365586,
+    "p50_ttft_ms": 622.635836,
+    "p50_tpot_ms": 39.00684483333334,
+    "p95_ttft_ms": 1715.325901,
+    "p95_tpot_ms": 40.46122455102041,
+    "p99_ttft_ms": 1790.449983,
+    "p99_tpot_ms": 41.33249538235294,
+    "output_token_mismatch_count": 0,
+    "replica_request_counts": [
+      1092,
+      1048,
+      1045,
+      1085
+    ],
+    "replica_slo_goodput_per_second": [
+      15.870351287937272,
+      15.227353629862465,
+      15.198126463586338,
+      15.461170960071486
+    ],
+    "replica_accepted_prompt_tokens": [
+      393750,
+      387575,
+      387181,
+      385848
+    ],
+    "prompt_token_imbalance": 1.013282688499531,
+    "p50_send_lateness_ms": 0.0,
+    "p99_send_lateness_ms": 0.0,
+    "p50_decision_us": null,
+    "p99_decision_us": null,
+    "max_decision_us": null
+  },
+  "workload_sha256": "65de99ba3f02cb7626103652ffbbd95e57be2ad0d47e86b46dbb3a4d2bb63cca"
+}
