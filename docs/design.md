@@ -250,3 +250,42 @@ OSDI 2024).
   wait is under half its budget, so no new record is a sample and the
   correction stays where it is until the policy is restarted, even if the
   load changes.
+
+## Simulating the engine
+
+`bench/sim/` replays a workload against a model of the engine instead of a
+GPU, to predict a run's goodput and TPOT before measuring it. It is a bench
+tool; the worker does not use it.
+
+**Engine cost.** `EngineCost` gives one step's duration as
+`base + a * n + a2 * n**2 + b * prefill_tokens + c * context_tokens`, where n
+is the number of decoding requests and `context_tokens` the sum, over them,
+of prompt length plus tokens generated so far. Unlike `StepModel`, whose
+decode and prefill terms come from two separate measurements, it is fitted
+(`bench/sim/fit_cost.py`, ordinary least squares) to steps that decode and
+prefill together, measured by `bench/step_cost.py`: while N requests decode,
+a request with an L-token prompt is injected, its prompt is prefilled in one
+step, and every decoding stream sees one longer gap between tokens, the
+duration of that step. This needs the engine to send one token per streamed
+chunk, which the script checks first.
+
+**Scheduling.** `EngineSim` runs one step at a time in integer nanoseconds:
+decoding requests take one token each from `max_num_batched_tokens`, the rest
+goes to prefilling requests in arrival order, possibly to part of a prompt,
+with at most `max_num_seqs` requests in a step. A request submitted during a
+step joins the next one. A request without its first token by its deadline is
+given up and its prefill is not returned, as the worker closes the connection
+at the deadline. With `max_num_queued_tokens`, a request is refused (HTTP 503)
+when the requests still in prefill hold at least that many prompt tokens;
+vLLM 0.34.0 counts each such request's whole prompt, however much of it is
+done, and does not add the new request's own length. KV cache capacity and
+preemption are not modelled. The module docstring lists the rules in full.
+
+**Replay.** `bench/sim/replay.py` puts a passthrough worker or a token-budget
+worker in front of the engine. The token-budget worker calls the real
+`TokenBudgetDeadline` with `Load` and `RecordEstimate` built as `WorkerState`
+builds them, and reports actual waits to it the same way, so calibration runs
+too. The worker predicts with `step_model.json` and the engine runs on
+`engine_cost.json`, kept apart as in a real run. Its rows and per-request
+timings have the columns of `compare_policies.py`, without the engine
+histograms, so the result analyses read simulated and measured runs alike.

@@ -84,6 +84,9 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `bench/synthetic/overhead.py` | Replays one llm-v1 schedule straight to the engine and through a passthrough worker, and compares TTFT and TPOT. |
 | `bench/calibrate.py` | Fits the `llm-v1` latency model and picks the slot count on a real engine. |
 | `bench/step_model.py` | Fits the engine step model and derives the token budget per step on a real engine. |
+| `bench/step_cost.py` | Measures single engine steps on a real engine from the gaps between streamed tokens. |
+| `bench/sim/engine_cost.py`, `bench/sim/fit_cost.py` | The engine cost model and its least-squares fit to the measured steps. |
+| `bench/sim/engine.py`, `bench/sim/replay.py` | A step-by-step model of vLLM's scheduler, and a replay of a workload against it. |
 | `bench/engine_metrics.py` | Reads vLLM's `/metrics` before and after a run and summarizes the difference. |
 | `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
 | `bench/results/` | Measured results, one directory per machine and date, each with its own README. |
@@ -303,6 +306,36 @@ time percentiles, its preemptions and admission rejections, and the most
 requests it held waiting. `--save-request-timings` writes each request's
 status, TTFT, TPOT, and prompt and output length for the named
 configurations, with its `attempt_id` to join the prediction log.
+
+## Simulate a run
+
+`step_cost.py` measures engine steps directly on an engine started with its
+default flags: while N requests with C-token prompts decode, it injects one
+L-token prompt and reads that step's duration from the longer gap it causes
+in every stream. It needs the engine's log for the KV cache size, and skips
+grid points that would fill more than 80% of it. `fit_cost.py` fits the
+engine cost model to the measured steps and reports every point's residual:
+
+```sh
+.venv/bin/python -m bench.step_cost --output /tmp/step_cost.json \
+  --engine-url http://127.0.0.1:8000 --engine-log /tmp/vllm.log
+.venv/bin/python -m bench.sim.fit_cost --step-cost /tmp/step_cost.json \
+  --output /tmp/engine_cost.json
+```
+
+`bench.sim.replay` then replays a workload file against a simulated engine
+with that cost, through a passthrough worker or, with `--step-model` and
+`--tokens-per-step`, the token-budget worker (`--calibrate` for calibration).
+It writes the same row and per-request timings as `compare_policies.py`:
+
+```sh
+.venv/bin/python -m bench.sim.replay --workload /tmp/llm-rate18-seed21.json \
+  --engine-cost /tmp/engine_cost.json --max-num-batched-tokens 327 \
+  --output /tmp/simulated.csv --request-timings /tmp/simulated-requests.csv
+```
+
+`docs/design.md` states the scheduling rules the simulation follows and what
+it leaves out.
 
 ## Status
 
