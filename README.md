@@ -358,3 +358,7 @@ measured directly, a five-parameter cost model fitted to them, and a
 same-machine check of the simulator's predictions, written and committed
 before the runs. Three of the four criteria failed; the README there says where
 the model is wrong.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
