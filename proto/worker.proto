@@ -134,7 +134,11 @@ message GetWorkerStateRequest {
 message WorkerSnapshot {
   string worker_id = 1;
   uint64 worker_session = 2;
-  // Sampling takes a new state_seq even when the load is unchanged.
+  // Sampling takes a new state_seq even when the load is unchanged. Every
+  // load field below is read under the same lock as this value. A first
+  // output takes no state_seq of its own, so two snapshots can differ in
+  // pending_prompt_tokens and decoding_count without any admission, start or
+  // end between them.
   uint64 state_seq = 3;
   string poll_id = 4;
   // Sum of estimated work over attempts waiting in the queue.
@@ -148,6 +152,17 @@ message WorkerSnapshot {
   string profile_bundle_id = 10;
   repeated ArtifactStatus artifacts = 11;
   string gateway_session = 12;
+  // Prompt tokens summed over the accepted attempts that have no first output
+  // yet, queued or holding a slot: the prefill the engine still has to do. A
+  // prompt counts in full until its first token, even when partly prefilled.
+  // Zero for artifacts without a prompt.
+  uint64 pending_prompt_tokens = 13;
+  // Attempts holding a slot that already have their first output, each
+  // decoding one token per engine step.
+  uint32 decoding_count = 14;
+  // Factor the token-budget policy currently multiplies its predicted wait
+  // by. 1 without calibration, before enough samples, and for other policies.
+  double wait_correction = 15;
 }
 
 message ArtifactStatus {

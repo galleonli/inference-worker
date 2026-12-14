@@ -7,7 +7,7 @@ from functools import partial
 from threading import Condition, Event, Lock
 from time import monotonic_ns
 
-from .policy import BoundedFifo, Load, Policy, Prediction, RecordEstimate
+from .policy import BoundedFifo, Load, Policy, Prediction, RecordEstimate, TokenBudgetDeadline
 from .prediction_log import PredictionLog, PredictionRow
 
 
@@ -60,6 +60,12 @@ class Snapshot:
     queued_count: int
     queued_work_ns: int
     remaining_running_work_ns: int
+    # The prompt tokens and decoding records that admission would give the
+    # policy as Load.pending_prompt_tokens and Load.decoding_count.
+    pending_prompt_tokens: int
+    decoding_count: int
+    # TokenBudgetDeadline.correction(), and 1 for every other policy.
+    wait_correction: float
 
 
 @dataclass(frozen=True)
@@ -225,9 +231,7 @@ class WorkerState:
                 ],
                 queued=self._queued_estimates(),
                 pending_prompt_tokens=self._pending_prompt_tokens(),
-                decoding_count=sum(
-                    record.first_output_ns is not None for record in self._slots
-                ),
+                decoding_count=self._decoding_count(),
             )
             decision = self._policy.decide(load, _estimate(attempt, deadline_ns))
             if decision.rejection is not None:
@@ -361,9 +365,10 @@ class WorkerState:
         """Record that a running attempt has produced its first output.
 
         From then on the record counts as decoding, not as pending prefill,
-        in the load that admission gives the policy. If the policy predicted
-        the first output, it gets the actual wait. state_seq does not advance,
-        because nothing a snapshot reports changes.
+        in the load that admission gives the policy and that snapshots report.
+        If the policy predicted the first output, it gets the actual wait.
+        state_seq does not advance: no receipt or outcome refers to a first
+        output, and a later snapshot, read under the same lock, sees it anyway.
         """
         with self._lock:
             record = self._attempts[attempt_id]
@@ -432,6 +437,10 @@ class WorkerState:
             if record.first_output_ns is None
         )
 
+    def _decoding_count(self) -> int:
+        # Slot records that have their first output decode one token per step.
+        return sum(record.first_output_ns is not None for record in self._slots)
+
     def _queued_estimates(self) -> list[RecordEstimate]:
         return [_estimate(record.attempt, record.deadline_ns) for record in self._queue]
 
@@ -447,7 +456,7 @@ class WorkerState:
             del self._attempts[key]
 
     def snapshot(self) -> Snapshot:
-        """Read the sequence and load together under the lock."""
+        """Read the sequence and every load field together under the lock."""
         with self._lock:
             now_ns = monotonic_ns()
             self._prune(now_ns)
@@ -462,4 +471,10 @@ class WorkerState:
                 queued_count=len(self._queue),
                 queued_work_ns=sum(r.attempt.estimated_work_ns for r in self._queue),
                 remaining_running_work_ns=running_work,
+                pending_prompt_tokens=self._pending_prompt_tokens(),
+                decoding_count=self._decoding_count(),
+                wait_correction=(
+                    self._policy.correction()
+                    if isinstance(self._policy, TokenBudgetDeadline) else 1.0
+                ),
             )

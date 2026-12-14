@@ -253,6 +253,9 @@ class WorkerService(rpc.WorkerServiceServicer):
             remaining_running_work_ns=snapshot.remaining_running_work_ns,
             queued_count=snapshot.queued_count,
             running_count=snapshot.running_count,
+            pending_prompt_tokens=snapshot.pending_prompt_tokens,
+            decoding_count=snapshot.decoding_count,
+            wait_correction=snapshot.wait_correction,
             execution_config_id=CONFIG_ID,
             profile_bundle_id=PROFILE_BUNDLE_ID,
             artifacts=[
