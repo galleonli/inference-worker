@@ -76,10 +76,12 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `src/worker/engine.py` | Streaming client of `vllm serve` that executes `llm-v1` attempts. |
 | `src/worker/server.py` | gRPC adapter: input validation, deadlines, streaming of admission and outcome. |
 | `src/worker/client.py` | Sends one request and prints the events and a snapshot. |
+| `src/router/router.py` | Chooses a replica for each request from polled snapshots and its own unacknowledged sends. |
 | `proto/worker.proto` | The `WorkerService` interface. |
 | `bench/synthetic/workload.py` | Generates a repeatable arrival schedule from a seed. |
 | `bench/synthetic/replay.py` | Replays a schedule against one worker and records per-request results and periodic snapshots. |
 | `bench/trace/burstgpt.py` | Builds a schedule from one window of a BurstGPT trace, rescaled to a target rate. |
+| `bench/multi/replay.py` | Replays a schedule across several workers, each request routed by the router. |
 | `bench/synthetic/compare_policies.py` | Replays the same schedules under each policy and writes a CSV summary. |
 | `bench/synthetic/overhead.py` | Replays one llm-v1 schedule straight to the engine and through a passthrough worker, and compares TTFT and TPOT. |
 | `bench/calibrate.py` | Fits the `llm-v1` latency model and picks the slot count on a real engine. |
@@ -90,8 +92,8 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `bench/engine_metrics.py` | Reads vLLM's `/metrics` before and after a run and summarizes the difference. |
 | `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
 | `bench/results/` | Measured results, one directory per machine and date, each with its own README. |
-| `docs/design.md` | Record lifecycle, invariants, sequence numbers, and policy rules. |
-| `tests/worker/`, `tests/bench/` | Unit tests and tests over real localhost gRPC connections. |
+| `docs/design.md` | Record lifecycle, invariants, sequence numbers, policy rules, and routing. |
+| `tests/worker/`, `tests/router/`, `tests/bench/` | Unit tests and tests over real localhost gRPC connections. |
 
 ## Setup
 
@@ -147,6 +149,7 @@ are limited to 64 KiB, IDs to 128 characters, and time budgets to 60 seconds.
 
 ```sh
 .venv/bin/python -m unittest discover -s tests/worker -v
+.venv/bin/python -m unittest discover -s tests/router -v
 .venv/bin/python -m unittest discover -s tests/bench -v
 ```
 
@@ -336,6 +339,28 @@ It writes the same row and per-request timings as `compare_policies.py`:
 
 `docs/design.md` states the scheduling rules the simulation follows and what
 it leaves out.
+
+## Route across replicas
+
+`bench.multi.replay` replays an llm-v1 workload across several running
+workers. At each arrival it asks the router for a replica and sends the
+request straight to that worker:
+
+```sh
+.venv/bin/python -m bench.multi.replay --workload /tmp/llm-rate18-seed21.json \
+  --replica worker-1=127.0.0.1:50051 --replica worker-2=127.0.0.1:50052 \
+  --strategy least_pending --accounting seq --poll-interval-ms 100 \
+  --output /tmp/routed.json --request-timings /tmp/routed-requests.csv
+```
+
+`--strategy` is `round_robin`, `p2c`, `least_pending` or `predicted_wait`
+(which also takes `--step-model` and `--tokens-per-step`), and `--accounting`
+is `none`, `time` or `seq`. The report has the single-worker summary plus
+each replica's request count and SLO goodput, the imbalance of accepted
+prompt tokens across replicas (largest over mean), the p50 and p99 send
+lateness and the router's decision time. The per-request CSV adds the
+`replica` and `send_lateness_ms` columns. `docs/design.md` explains the
+accounting rules.
 
 ## Status
 

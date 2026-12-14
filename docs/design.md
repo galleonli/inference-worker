@@ -95,13 +95,20 @@ nothing else:
 - every `snapshot()`, even when the load is unchanged.
 
 Rejections and duplicate admissions do not advance it, and neither does
-recording a first output, because nothing a snapshot reports changes then. A
-snapshot with
+recording a first output: no receipt or outcome refers to a first output, and
+the next snapshot, read under the same lock, sees it anyway. A snapshot with
 `state_seq = s` therefore already reflects every admission with
 `admission_seq <= s`. A snapshot reports `running_count`, the number of held
 slots, and `remaining_running_work_ns`, the sum over held slots of the
 estimated work left: the full estimate for a reserved record, and the estimate
-minus elapsed time, floored at zero, for a started one.
+minus elapsed time, floored at zero, for a started one. It also reports the
+two loads the token-budget policy decides from, `pending_prompt_tokens` and
+`decoding_count` (the same values admission would put in `Load`), and
+`wait_correction`, that policy's current correction factor (1 for every other
+policy). All of them are read under the lock that assigns the snapshot's
+`state_seq`. Because first outputs take no sequence number, two snapshots can
+differ in `pending_prompt_tokens` and `decoding_count` with nothing else
+between them.
 
 ## Policies
 
@@ -289,3 +296,80 @@ too. The worker predicts with `step_model.json` and the engine runs on
 `engine_cost.json`, kept apart as in a real run. Its rows and per-request
 timings have the columns of `compare_policies.py`, without the engine
 histograms, so the result analyses read simulated and measured runs alike.
+
+## Routing across replicas
+
+`src/router/router.py` puts one `Router` in front of several workers. It is
+used in-process by `bench/multi/replay.py`; nothing in the worker depends on
+it.
+
+**It decides and does not forward.** A client calls `choose()` for a
+replica, then calls that worker's `Execute` itself. A forwarding router would
+sit on every token of every stream, adding a hop and a copy to each token's
+latency and making TPOT depend on the router's own scheduling; it would also
+have to relay cancellation and deadlines. A decision only needs the
+replicas' load, which the router reads by polling, so routing stays off the
+token path and its cost is the decision itself, which the router times
+(`decision_ns`). The client reports back what the worker answered:
+`record_receipt()` with the `admission_seq` when the receipt arrives, and
+`record_result()` once the request was rejected or has ended. The router does
+not reject or retry; a request the chosen worker rejects is rejected.
+
+**Views.** For each replica the router keeps a `ReplicaView`: the latest
+snapshot and, on account, the sends the snapshot may not include yet
+(`AccountedSend`: request ID, prompt tokens, the time `choose()` picked the
+replica, and the receipt's `admission_seq`, empty until the receipt
+arrives). The view's `pending_prompt_tokens` is the snapshot's plus the
+prompt tokens of every send on account; its `decoding_count` is the
+snapshot's. One polling thread waits `poll_interval`, calls `GetWorkerState`
+on every replica in turn, gives each snapshot to its view, and repeats.
+`start()` takes one snapshot of each replica first, so no view is ever empty.
+Every view is read and changed under one lock, and `choose()` decides and
+puts the send on account under it, so two decisions never miss each other's
+send.
+
+**Strategies.** `round_robin` takes replicas in turn. `p2c` draws two
+distinct replicas and takes the one with fewer pending prompt tokens.
+`least_pending` takes the fewest pending prompt tokens, ties broken at
+random. `predicted_wait` computes, for each replica, the same
+`predicted_wait_ns()` the token-budget policy admits with, from the step
+model, `tokens_per_step`, the view's two loads and the request's prompt,
+multiplies it by the snapshot's `wait_correction`, and takes the smallest,
+ties broken at random. A replica with no prefill room predicts an infinite
+wait.
+
+**Accounting.** The three rules differ only in which sends a new snapshot
+takes off the account. Under `time` and `seq`, a send also leaves the account
+as soon as its result is known, rejected or ended.
+
+- `none` keeps no account. The view is the snapshot, so between polls every
+  decision sees the same load, and `least_pending` or `predicted_wait` send
+  every request of that interval to the replica that looked lightest when it
+  was polled. The longer the interval, the larger these herds.
+- `time` drops every send made before the snapshot's `GetWorkerState`
+  request was sent, on the assumption that a send made earlier has reached
+  the worker before the poll did. It errs in both directions. A send made
+  just before the poll can reach the worker after it, because the request
+  and the poll travel on different connections or because the client sends a
+  moment after `choose()` returns. The snapshot then lacks it and the account
+  no longer has it, so the replica looks lighter than it is until the next
+  poll. And a send the worker already counted stays on account while it is
+  newer than the poll, so it is counted twice until the next snapshot drops
+  it.
+- `seq` drops a send once the snapshot's `state_seq` is at least its
+  `admission_seq`. The worker assigns both from one counter under one lock
+  (see "Sequence numbers"), so a snapshot with `state_seq >= admission_seq`
+  includes that admission, whatever order the messages arrived in. It never
+  drops a send too early. It keeps one too long when the receipt arrives
+  after the snapshot that covers it: the send has no `admission_seq` yet when
+  that snapshot arrives, so it stays, and is counted both in the snapshot and
+  on account until the next snapshot after the receipt. With a short
+  interval this is rare; with a long one it adds at most one interval of
+  double counting for each request whose receipt was slower than a poll.
+
+Both `time` and `seq` add a send's whole prompt while it is on account, even
+once the worker has produced its first token and counts it as decoding
+instead; the worker's own `pending_prompt_tokens` counts a prompt in full
+until its first token, so the error is in the same direction as the
+snapshot's. Sequence numbers belong to one `worker_session`; a restarted
+worker starts them again, which this bench does not do.
