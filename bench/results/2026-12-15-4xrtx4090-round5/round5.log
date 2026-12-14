@@ -1,0 +1,60 @@
+workload seed21-rate114.json sha256 1f82b1a05b12f4feebf6dae45650481a5e23e81ddf51678111cb66c2305a7609
+== 1 seed21-x1.2-round_robin-seq-poll50
+== 2 seed21-x1.2-p2c-seq-poll50
+== 3 seed21-x1.2-least_pending-seq-poll50
+== 4 seed21-x1.2-predicted_wait-seq-poll50
+workload seed21-rate144.json sha256 612cf0aac3ea665c5543ea55dc4551e5d0f15e60d212392a11db5011cb7f156b
+== 5 seed21-x1.5-round_robin-seq-poll50
+== 6 seed21-x1.5-p2c-seq-poll50
+== 7 seed21-x1.5-least_pending-seq-poll50
+== 8 seed21-x1.5-predicted_wait-seq-poll50
+workload seed24-rate62.4.json sha256 59feba4413fc7ee16e3a0925b672cb44a5bb8c4e8ab61c3ae483045b13ad6924
+== 9 seed24-x1.2-round_robin-seq-poll50
+== 10 seed24-x1.2-p2c-seq-poll50
+== 11 seed24-x1.2-least_pending-seq-poll50
+== 12 seed24-x1.2-predicted_wait-seq-poll50
+workload seed24-rate81.6.json sha256 58f6b62ef95c6624f9d98414b27a1f602fe0eac8be80ea6d33a8587d0bd49a40
+== 13 seed24-x1.5-round_robin-seq-poll50
+== 14 seed24-x1.5-p2c-seq-poll50
+== 15 seed24-x1.5-least_pending-seq-poll50
+== 16 seed24-x1.5-predicted_wait-seq-poll50
+workload seed52-rate83.2.json sha256 c35c76b5328bcc9368c58c5ff1a604a63eedee44af52cbda020b7eb85a2454da
+== 17 seed52-x1.2-round_robin-seq-poll50
+== 18 seed52-x1.2-p2c-seq-poll50
+== 19 seed52-x1.2-least_pending-seq-poll50
+== 20 seed52-x1.2-predicted_wait-seq-poll50
+workload seed52-rate104.json sha256 c56460427e4ee3914e6244ca350978abee4879762c59cf2bb1d2f107f54562fe
+== 21 seed52-x1.5-round_robin-seq-poll50
+== 22 seed52-x1.5-p2c-seq-poll50
+== 23 seed52-x1.5-least_pending-seq-poll50
+== 24 seed52-x1.5-predicted_wait-seq-poll50
+== 25 seed21-x1.2-predicted_wait-none-poll1000
+== 26 seed21-x1.2-predicted_wait-time-poll1000
+== 27 seed21-x1.2-predicted_wait-seq-poll1000
+== 28 seed21-x1.2-predicted_wait-none-poll5000
+== 29 seed21-x1.2-predicted_wait-time-poll5000
+== 30 seed21-x1.2-predicted_wait-seq-poll5000
+== 31 seed24-x1.2-predicted_wait-none-poll1000
+== 32 seed24-x1.2-predicted_wait-time-poll1000
+== 33 seed24-x1.2-predicted_wait-seq-poll1000
+== 34 seed24-x1.2-predicted_wait-none-poll5000
+== 35 seed24-x1.2-predicted_wait-time-poll5000
+== 36 seed24-x1.2-predicted_wait-seq-poll5000
+== 37 seed52-x1.2-predicted_wait-none-poll1000
+== 38 seed52-x1.2-predicted_wait-time-poll1000
+== 39 seed52-x1.2-predicted_wait-seq-poll1000
+== 40 seed52-x1.2-predicted_wait-none-poll5000
+== 41 seed52-x1.2-predicted_wait-time-poll5000
+== 42 seed52-x1.2-predicted_wait-seq-poll5000
+== 43 seed21-x1.5-round_robin-seq-poll50-r1
+== 44 seed21-x1.5-predicted_wait-seq-poll50-r1
+== 45 seed24-x1.5-round_robin-seq-poll50-r1
+== 46 seed24-x1.5-predicted_wait-seq-poll50-r1
+== 47 seed52-x1.5-round_robin-seq-poll50-r1
+== 48 seed52-x1.5-predicted_wait-seq-poll50-r1
+== 49 seed21-x1.5-round_robin-seq-poll50-r2
+== 50 seed21-x1.5-predicted_wait-seq-poll50-r2
+== 51 seed24-x1.5-round_robin-seq-poll50-r2
+== 52 seed24-x1.5-predicted_wait-seq-poll50-r2
+== 53 seed52-x1.5-round_robin-seq-poll50-r2
+== 54 seed52-x1.5-predicted_wait-seq-poll50-r2

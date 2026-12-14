@@ -1,0 +1,71 @@
+{
+  "machine": {
+    "provider": "vast.ai, on-demand, verified",
+    "instance_id": 65906667,
+    "offer_id": 60312672,
+    "location": "California, US",
+    "price_usd_per_hour": {"gpu": 2.1333, "storage": 0.0333},
+    "bandwidth_price_usd_per_gb": {"down": 0.0013, "up": 0.0013},
+    "created_utc": "2026-12-14T22:13:43Z",
+    "destroyed_utc": "2026-12-14T22:55:32Z",
+    "billed_usd": {"gpu": 1.479, "storage": 0.023, "download": 0.018, "total": 1.520},
+    "gpus": [
+      {"index": 0, "name": "NVIDIA GeForce RTX 4090", "memory_mib": 24564, "pci_bus_id": "00000000:01:00.0"},
+      {"index": 1, "name": "NVIDIA GeForce RTX 4090", "memory_mib": 24564, "pci_bus_id": "00000000:24:00.0"},
+      {"index": 2, "name": "NVIDIA GeForce RTX 4090", "memory_mib": 24564, "pci_bus_id": "00000000:61:00.0"},
+      {"index": 3, "name": "NVIDIA GeForce RTX 4090", "memory_mib": 24564, "pci_bus_id": "00000000:A1:00.0"}
+    ],
+    "nvidia_driver": "610.57.04 (all four GPUs)",
+    "cpu": "AMD Eng Sample: 100-000000053-04_32/20_N, 256 logical CPUs",
+    "cpu_cores_container_quota": 122.88,
+    "memory_container_limit_gib": 341.9,
+    "disk_gb": 120
+  },
+  "software": {
+    "image": "vllm/vllm-openai:v0.34.0",
+    "vllm": "0.34.0",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.22.2",
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "code_commit": "c1e358a",
+    "code_transfer": "rsync of the working tree without .git; no credentials on the machine"
+  },
+  "step_model": {
+    "file": "step-model/step_model.json",
+    "measured_on": "GPU 0 alone, engine with default flags, bench.step_model",
+    "step_base_ns": 15345473.72,
+    "ns_per_decoding_sequence": 58095.65,
+    "ns_per_prefill_token": 91015.87,
+    "decode_fit_mape": 0.0423,
+    "prefill_fit_mape": 0.0439,
+    "tokens_per_step": 325
+  },
+  "b_star": {
+    "value": 325,
+    "rule": "floor((0.9 * 50 ms - step_base) / max(per decoding sequence, per prefill token)), from step_model.json",
+    "validation": "bench.calibrate on seed 114, --levels 64 128, GPU 0 with --max-num-batched-tokens 325: p99 TPOT 30.2 ms at 64 and 44.6 ms at 128",
+    "corrected": false,
+    "used_by": "all four engines (--max-num-batched-tokens 325, --max-num-seqs default 256) and every worker's --tokens-per-step"
+  },
+  "predictions": {
+    "file": "predictions/predictions.csv",
+    "simulator": "bench.sim.routed, 4 replicas",
+    "engine_cost": "bench/results/2026-12-14-rtx4090-round4/engine-cost/engine_cost.json",
+    "commit": "bd5283f76c75645d11076e540b38295c7e9f9e25",
+    "committed_utc": "2026-12-14T22:21:43Z",
+    "pushed_by_utc": "2026-12-14T22:21:45Z",
+    "formal_runs_started_utc": "2026-12-14T22:23:35Z"
+  },
+  "formal_runs": {
+    "count": 54,
+    "seeds": [21, 24, 52],
+    "rates_req_per_s": {"21": [114, 144], "24": [62.4, 81.6], "52": [83.2, 104]},
+    "ttft_slo_ms": 2000,
+    "tpot_slo_ms": 50,
+    "worker": {"policy": "token-budget", "calibrate": true, "slots": 256, "queue_capacity": 64, "tokens_per_step": 325, "restarted_for_every_run": true},
+    "client": "bench.multi.replay, one process on the same machine as the engines",
+    "router_seed": "the run's repeat index (0, 1 or 2)",
+    "started_utc": "2026-12-14T22:23:35Z",
+    "last_report_written_utc": "2026-12-14T22:49:46Z"
+  }
+}
