@@ -1,0 +1,85 @@
+{
+  "mode": "simulated-routed",
+  "replica_count": 4,
+  "strategy": "predicted_wait",
+  "accounting": "seq",
+  "poll_interval_ms": 50,
+  "seed": 2,
+  "workload": {
+    "artifact_id": "llm-v1",
+    "source": "BurstGPT",
+    "trace_start_s": 869184.5106496987,
+    "trace_duration_s": 600.0,
+    "rate_per_second": 144,
+    "count": 1607,
+    "window_ns": 11159722223,
+    "ttft_slo_ns": 2000000000,
+    "tpot_slo_ns": 50000000,
+    "timeout_ns": 300000000000,
+    "max_model_len": 32768,
+    "failed_request_count": 0,
+    "adjusted_token_count": 0
+  },
+  "summary": {
+    "request_count": 1607,
+    "measurement_window_ns": 11159722223,
+    "status_counts": {
+      "success": 1496,
+      "execution_failed": 51,
+      "rejected": 60
+    },
+    "rejection_reasons": {
+      "DEADLINE_INFEASIBLE": 60
+    },
+    "goodput_per_second": 134.0535158587343,
+    "rejection_rate": 0.037336652146857496,
+    "timeout_rate": 0.0,
+    "p95_success_latency_ms": 8243.027533,
+    "p99_success_latency_ms": 9464.769216,
+    "max_send_lag_ms": 0.0,
+    "receipt_count": 0,
+    "request_bytes": 0,
+    "response_bytes": 0,
+    "snapshot_count": 0,
+    "snapshot_error_count": 0,
+    "snapshot_request_bytes": 0,
+    "snapshot_response_bytes": 0,
+    "max_sampled_queued_count": null,
+    "slo_met_count": 1496,
+    "slo_met_share": 0.9309271935283137,
+    "slo_goodput_per_second": 134.0535158587343,
+    "slo_token_goodput_per_second": 38384.37834206656,
+    "p50_ttft_ms": 557.448124,
+    "p50_tpot_ms": 42.318007673796785,
+    "p95_ttft_ms": 1777.504352,
+    "p95_tpot_ms": 45.47176858992806,
+    "p99_ttft_ms": 1955.724717,
+    "p99_tpot_ms": 45.726640733870966,
+    "output_token_mismatch_count": 0,
+    "replica_request_counts": [
+      391,
+      423,
+      391,
+      402
+    ],
+    "replica_slo_goodput_per_second": [
+      33.42377099953736,
+      33.78220286012221,
+      33.60298692982979,
+      33.24455506924494
+    ],
+    "replica_accepted_prompt_tokens": [
+      56823,
+      55284,
+      54670,
+      55280
+    ],
+    "prompt_token_imbalance": 1.0235750280333429,
+    "p50_send_lateness_ms": 0.0,
+    "p99_send_lateness_ms": 0.0,
+    "p50_decision_us": null,
+    "p99_decision_us": null,
+    "max_decision_us": null
+  },
+  "workload_sha256": "612cf0aac3ea665c5543ea55dc4551e5d0f15e60d212392a11db5011cb7f156b"
+}
