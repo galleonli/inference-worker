@@ -1,5 +1,7 @@
 # Round 5: routing across four replicas, and how fresh the load view is
 
+这次运行的窗口是 600 秒，比任务说明的 2400 秒短，按 2400 秒重跑的结果在 round5b 目录（`bench/results/2026-12-15-4xrtx4090-round5b/`）。
+
 Qwen2.5-7B-Instruct on four RTX 4090s in one machine, one vLLM 0.34.0 engine
 per GPU, each behind its own token-budget worker with calibration. A router
 in the client (`src/router/router.py`) picks a replica for every request from
