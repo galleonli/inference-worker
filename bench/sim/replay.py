@@ -14,6 +14,8 @@ first output, and the records that are decoding. It reports each predicted
 record's actual wait to the policy as WorkerState does: at its first token,
 or at its deadline if it never got one. TokenBudgetDeadline reads neither the
 slots' remaining work nor the records' estimated work, so both are given as 0.
+For the multi-replica simulator (bench/sim/routed.py) it also numbers its
+admissions and snapshots with a state sequence and answers snapshots.
 
 Requests get the statuses the real replay gives them: success, rejected by
 the worker, execution_failed when the engine refused the request (HTTP 503) or
@@ -40,6 +42,7 @@ from bench.synthetic.compare_policies import (
     STATUS_FIELDS, engine_fields, summary_fields, write_csv, write_request_timings,
 )
 from bench.synthetic.replay import summarize
+from src.worker.generated import worker_pb2 as pb
 from src.worker.policy import Load, Prediction, RecordEstimate, TokenBudgetDeadline
 from src.worker.step_model import StepModel
 
@@ -82,35 +85,57 @@ class _Worker:
         self.results = results
         self.slots: dict[str, _Record] = {}
         self.queue: deque[_Record] = deque()
+        # WorkerState's state_seq, advanced only by admissions and snapshots:
+        # the router compares nothing else.
+        self.state_seq = 0
 
-    def arrive(self, request: dict) -> None:
-        """Admit or reject a request at its arrival, and forward it if a slot is free."""
+    def arrive(self, request: dict) -> int | None:
+        """Admit or reject a request at its arrival, and forward it if a slot is free.
+
+        Returns the admission's state sequence, or None if it was rejected.
+        """
         now_ns = request["arrival_ns"]
-        waiting = [*self.slots.values(), *self.queue]
         load = Load(
             now_ns=now_ns,
             free_slot_count=self.slot_count - len(self.slots),
             slot_remaining_work_ns=[0] * len(self.slots),
             queued=[_estimate(record.request) for record in self.queue],
-            pending_prompt_tokens=sum(
-                record.request["prompt_tokens"] for record in waiting
-                if record.first_output_ns is None
-            ),
-            decoding_count=sum(
-                record.first_output_ns is not None for record in self.slots.values()
-            ),
+            pending_prompt_tokens=self.pending_prompt_tokens(),
+            decoding_count=self.decoding_count(),
         )
         decision = self.policy.decide(load, _estimate(request))
         if decision.rejection is not None:
             self.results[request["request_id"]].update(
                 status="rejected", reason=decision.rejection, finished_ns=now_ns,
             )
-            return
+            return None
+        self.state_seq += 1
+        admission_seq = self.state_seq
         record = _Record(request, decision.prediction)
         if len(self.slots) < self.slot_count:
             self._forward(record, now_ns)
         else:
             self.queue.append(record)
+        return admission_seq
+
+    def pending_prompt_tokens(self) -> int:
+        """The prompt tokens of records without a first output, queued or holding a slot."""
+        return sum(
+            record.request["prompt_tokens"] for record in [*self.slots.values(), *self.queue]
+            if record.first_output_ns is None
+        )
+
+    def decoding_count(self) -> int:
+        """The records holding a slot that have their first output."""
+        return sum(record.first_output_ns is not None for record in self.slots.values())
+
+    def snapshot(self) -> pb.WorkerSnapshot:
+        """Answer GetWorkerState with the load fields the router reads."""
+        self.state_seq += 1
+        return pb.WorkerSnapshot(
+            state_seq=self.state_seq, pending_prompt_tokens=self.pending_prompt_tokens(),
+            decoding_count=self.decoding_count(), wait_correction=self.policy.correction(),
+        )
 
     def first_output(self, request_id: str, now_ns: int) -> None:
         record = self.slots[request_id]
@@ -168,6 +193,51 @@ def _submit(engine: EngineSim, request: dict, now_ns: int, results: dict) -> boo
     return accepted
 
 
+class SimulatedReplica:
+    """One engine and the worker in front of it: a token-budget worker, or passthrough if None.
+
+    step() runs the engine's next step and applies what it did all at once:
+    results, the worker's first outputs and freed slots. Arrivals are the
+    caller's to hand to the engine or the worker.
+    """
+
+    def __init__(
+        self, cost: EngineCost, engine_config: EngineConfig, worker: TokenBudgetWorker | None,
+        results: dict, by_id: dict,
+    ):
+        self.engine = EngineSim(
+            cost, engine_config.max_num_batched_tokens, engine_config.max_num_seqs,
+            engine_config.max_num_queued_tokens,
+        )
+        self.worker = None if worker is None else _Worker(worker, self.engine, results)
+        self.results = results
+        self.by_id = by_id
+        self.first_token_ns = {}
+        # The most requests the engine held waiting at the start of a step.
+        self.max_waiting = 0
+
+    def step(self) -> None:
+        self.max_waiting = max(self.max_waiting, self.engine.waiting_count())
+        step = self.engine.step()
+        for request_id in step.first_tokens:
+            self.first_token_ns[request_id] = step.end_ns
+            if self.worker is not None:
+                self.worker.first_output(request_id, step.end_ns)
+        for request_id in step.finished:
+            _finish(self.results[request_id], self.by_id[request_id],
+                    self.first_token_ns[request_id], step.end_ns)
+        for request_id in step.given_up:
+            self.results[request_id].update(
+                status="execution_failed", reason="no first token by the deadline",
+                finished_ns=self.by_id[request_id]["deadline_ns"],
+            )
+        if self.worker is not None:
+            for request_id in step.finished:
+                self.worker.ended(request_id, step.end_ns)
+            for request_id in step.given_up:
+                self.worker.ended(request_id, self.by_id[request_id]["deadline_ns"])
+
+
 def simulate(
     workload: dict, cost: EngineCost, engine_config: EngineConfig,
     worker: TokenBudgetWorker | None = None,
@@ -175,59 +245,35 @@ def simulate(
     """Replay workload and return its per-request results and the engine's counters.
 
     worker None is the passthrough worker. The counters are the engine's 503
-    refusals and the most requests it held waiting.
+    refusals and the most requests it held waiting. An arrival at the instant
+    a step starts is handed over before the step runs, so it can take part.
     """
-    engine = EngineSim(
-        cost, engine_config.max_num_batched_tokens, engine_config.max_num_seqs,
-        engine_config.max_num_queued_tokens,
-    )
-    results = {request["request_id"]: _result(request) for request in workload["requests"]}
-    token_budget = None if worker is None else _Worker(worker, engine, results)
+    results = {request["request_id"]: empty_result(request) for request in workload["requests"]}
     by_id = {request["request_id"]: request for request in workload["requests"]}
-    first_token_ns = {}
-    max_waiting = 0
+    replica = SimulatedReplica(cost, engine_config, worker, results, by_id)
     arrivals = iter(workload["requests"])
     arrival = next(arrivals, None)
     while True:
-        step_ns = engine.next_step_ns()
+        step_ns = replica.engine.next_step_ns()
         if step_ns is not None and (arrival is None or step_ns < arrival["arrival_ns"]):
-            max_waiting = max(max_waiting, engine.waiting_count())
-            step = engine.step()
-            for request_id in step.first_tokens:
-                first_token_ns[request_id] = step.end_ns
-                if token_budget is not None:
-                    token_budget.first_output(request_id, step.end_ns)
-            for request_id in step.finished:
-                _finish(results[request_id], by_id[request_id], first_token_ns[request_id],
-                        step.end_ns)
-            for request_id in step.given_up:
-                deadline_ns = by_id[request_id]["deadline_ns"]
-                results[request_id].update(
-                    status="execution_failed", reason="no first token by the deadline",
-                    finished_ns=deadline_ns,
-                )
-            if token_budget is not None:
-                for request_id in step.finished:
-                    token_budget.ended(request_id, step.end_ns)
-                for request_id in step.given_up:
-                    token_budget.ended(request_id, by_id[request_id]["deadline_ns"])
+            replica.step()
         elif arrival is not None:
-            if token_budget is None:
-                _submit(engine, arrival, arrival["arrival_ns"], results)
+            if replica.worker is None:
+                _submit(replica.engine, arrival, arrival["arrival_ns"], results)
             else:
-                token_budget.arrive(arrival)
+                replica.worker.arrive(arrival)
             arrival = next(arrivals, None)
         else:
             break
     rows = list(results.values())
     counters = {
         "admission_rejections": sum(row["reason"] == "engine refused the request" for row in rows),
-        "max_waiting": max_waiting,
+        "max_waiting": replica.max_waiting,
     }
     return rows, counters
 
 
-def _result(request: dict) -> dict:
+def empty_result(request: dict) -> dict:
     """Return a request's result row in the shape bench.synthetic.replay gives it."""
     return {
         **request,
