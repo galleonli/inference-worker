@@ -1,0 +1,1667 @@
+{
+  "kv_cache_tokens": 111616,
+  "kv_cache_share": 0.8,
+  "output_tokens": 300,
+  "repeats": 5,
+  "tokens_before_injection": 20,
+  "points": [
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "step_ns": 15901677.5,
+      "context_tokens": 29,
+      "repeats": [
+        {
+          "step_ns": 15913088.0,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 15901677.5,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 15916333.5,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 15891678.0,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 15898643.5,
+          "context_tokens": 29
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "step_ns": 20983957,
+      "context_tokens": 29,
+      "repeats": [
+        {
+          "step_ns": 20215195,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 20983957,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 20774866,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 21909460,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 21056157,
+          "context_tokens": 29
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "step_ns": 30223722,
+      "context_tokens": 29,
+      "repeats": [
+        {
+          "step_ns": 29819041,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 30848903,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 31387876,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 30223722,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 30031222,
+          "context_tokens": 29
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "step_ns": 47510919,
+      "context_tokens": 29,
+      "repeats": [
+        {
+          "step_ns": 38070553,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 39504867,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 50396296,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 49822015,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 47510919,
+          "context_tokens": 29
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "step_ns": 88297760,
+      "context_tokens": 29,
+      "repeats": [
+        {
+          "step_ns": 97957305,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 99178030,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 88297760,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 86298694,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 87585398,
+          "context_tokens": 29
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "step_ns": 142789269,
+      "context_tokens": 29,
+      "repeats": [
+        {
+          "step_ns": 131595168,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 135723919,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 143879972,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 142789269,
+          "context_tokens": 29
+        },
+        {
+          "step_ns": 143620071,
+          "context_tokens": 29
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0,
+      "step_ns": 15914254.0,
+      "context_tokens": 533,
+      "repeats": [
+        {
+          "step_ns": 15907019.0,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 15914254.0,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 15915623.5,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 15902768.5,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 15967274.0,
+          "context_tokens": 533
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128,
+      "step_ns": 20854097,
+      "context_tokens": 533,
+      "repeats": [
+        {
+          "step_ns": 20788247,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 20530826,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 20854097,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 21282857,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 21395028,
+          "context_tokens": 533
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256,
+      "step_ns": 31206954,
+      "context_tokens": 533,
+      "repeats": [
+        {
+          "step_ns": 31609936,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 31866387,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 30984165,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 31206954,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 28809118,
+          "context_tokens": 533
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512,
+      "step_ns": 48784653,
+      "context_tokens": 533,
+      "repeats": [
+        {
+          "step_ns": 50027437,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 38821296,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 45050632,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 48784653,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 52686984,
+          "context_tokens": 533
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024,
+      "step_ns": 87646320,
+      "context_tokens": 533,
+      "repeats": [
+        {
+          "step_ns": 85862524,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 95213880,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 85225512,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 87646320,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 96190083,
+          "context_tokens": 533
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536,
+      "step_ns": 140314564,
+      "context_tokens": 533,
+      "repeats": [
+        {
+          "step_ns": 127154758,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 132174332,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 143404542,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 140314564,
+          "context_tokens": 533
+        },
+        {
+          "step_ns": 142949981,
+          "context_tokens": 533
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 0,
+      "step_ns": 15978028.5,
+      "context_tokens": 2069,
+      "repeats": [
+        {
+          "step_ns": 15954683.5,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 15976389.0,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 15978028.5,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 15987078.5,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 15997194.0,
+          "context_tokens": 2069
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 128,
+      "step_ns": 22706682,
+      "context_tokens": 2069,
+      "repeats": [
+        {
+          "step_ns": 19538713,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 22179221,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 22890933,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 23045223,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 22706682,
+          "context_tokens": 2069
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 256,
+      "step_ns": 32828030,
+      "context_tokens": 2069,
+      "repeats": [
+        {
+          "step_ns": 33372222,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 32828030,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 33771133,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 31862588,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 31938928,
+          "context_tokens": 2069
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 512,
+      "step_ns": 53790438,
+      "context_tokens": 2069,
+      "repeats": [
+        {
+          "step_ns": 42893697,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 54849791,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 50448748,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 54546560,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 53790438,
+          "context_tokens": 2069
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1024,
+      "step_ns": 100362716,
+      "context_tokens": 2069,
+      "repeats": [
+        {
+          "step_ns": 100411007,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 100362716,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 100018625,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 83166809,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 102302752,
+          "context_tokens": 2069
+        }
+      ]
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1536,
+      "step_ns": 141461490,
+      "context_tokens": 2069,
+      "repeats": [
+        {
+          "step_ns": 143824767,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 141461490,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 144750509,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 135078883,
+          "context_tokens": 2069
+        },
+        {
+          "step_ns": 134009060,
+          "context_tokens": 2069
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "step_ns": 16181554.5,
+      "context_tokens": 465,
+      "repeats": [
+        {
+          "step_ns": 16238585.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 16181554.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 16151217.25,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 16227989.75,
+          "context_tokens": 478
+        },
+        {
+          "step_ns": 16136934.5,
+          "context_tokens": 465
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "step_ns": 22052746.0,
+      "context_tokens": 465,
+      "repeats": [
+        {
+          "step_ns": 22429477.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 21603584.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 22052746.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 21012743.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 22395162.5,
+          "context_tokens": 465
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "step_ns": 31938393.0,
+      "context_tokens": 465,
+      "repeats": [
+        {
+          "step_ns": 31938393.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 33252232.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 32272874.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 29072301.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 31818797.5,
+          "context_tokens": 465
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "step_ns": 48506874.0,
+      "context_tokens": 465,
+      "repeats": [
+        {
+          "step_ns": 48506874.0,
+          "context_tokens": 470
+        },
+        {
+          "step_ns": 50604665.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 50501235.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 46279533.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 37528309.0,
+          "context_tokens": 465
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "step_ns": 86507780.0,
+      "context_tokens": 465,
+      "repeats": [
+        {
+          "step_ns": 84433003.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 94095570.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 80998834.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 101767201.5,
+          "context_tokens": 480
+        },
+        {
+          "step_ns": 86507780.0,
+          "context_tokens": 465
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "step_ns": 142302009.0,
+      "context_tokens": 465,
+      "repeats": [
+        {
+          "step_ns": 142954696.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 145404397.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 142302009.0,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 128833757.5,
+          "context_tokens": 465
+        },
+        {
+          "step_ns": 132318312.5,
+          "context_tokens": 465
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0,
+      "step_ns": 16818082.0,
+      "context_tokens": 8553,
+      "repeats": [
+        {
+          "step_ns": 16893469.25,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 16818082.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 16772538.75,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 16718796.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 16874109.5,
+          "context_tokens": 8553
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128,
+      "step_ns": 23420435.0,
+      "context_tokens": 8553,
+      "repeats": [
+        {
+          "step_ns": 24740498.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 24115357.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 23056974.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 22924004.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 23420435.0,
+          "context_tokens": 8553
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256,
+      "step_ns": 32929302.0,
+      "context_tokens": 8553,
+      "repeats": [
+        {
+          "step_ns": 26360813.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 31671023.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 33612349.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 36272606.5,
+          "context_tokens": 8562
+        },
+        {
+          "step_ns": 32929302.0,
+          "context_tokens": 8553
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512,
+      "step_ns": 55078789.5,
+      "context_tokens": 8553,
+      "repeats": [
+        {
+          "step_ns": 50872257.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 51969320.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 55629115.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 55378935.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 55078789.5,
+          "context_tokens": 8553
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024,
+      "step_ns": 96363964.0,
+      "context_tokens": 8553,
+      "repeats": [
+        {
+          "step_ns": 86957018.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 96363964.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 91455156.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 98711211.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 101042438.0,
+          "context_tokens": 8553
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536,
+      "step_ns": 137611731.0,
+      "context_tokens": 8553,
+      "repeats": [
+        {
+          "step_ns": 135797396.0,
+          "context_tokens": 8566
+        },
+        {
+          "step_ns": 136118811.5,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 149068858.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 137611731.0,
+          "context_tokens": 8553
+        },
+        {
+          "step_ns": 140902860.0,
+          "context_tokens": 8553
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 0,
+      "step_ns": 18106633.75,
+      "context_tokens": 33225,
+      "repeats": [
+        {
+          "step_ns": 18097533.25,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 18161273.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 18106633.75,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 18040785.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 18124573.75,
+          "context_tokens": 33225
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 128,
+      "step_ns": 28333465.0,
+      "context_tokens": 33225,
+      "repeats": [
+        {
+          "step_ns": 30220541.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 29970729.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 27428137.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 27685088.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 28333465.0,
+          "context_tokens": 33225
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 256,
+      "step_ns": 37912242.5,
+      "context_tokens": 33225,
+      "repeats": [
+        {
+          "step_ns": 37912242.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 40529704.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 37915657.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 37894008.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 37621527.0,
+          "context_tokens": 33225
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 512,
+      "step_ns": 50819335.0,
+      "context_tokens": 33225,
+      "repeats": [
+        {
+          "step_ns": 56323220.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 50819335.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 62547393.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 49939427.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 42096355.0,
+          "context_tokens": 33225
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1024,
+      "step_ns": 92971901.5,
+      "context_tokens": 33225,
+      "repeats": [
+        {
+          "step_ns": 91919437.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 90146357.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 103359005.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 107441007.5,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 92971901.5,
+          "context_tokens": 33225
+        }
+      ]
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1536,
+      "step_ns": 147443958.0,
+      "context_tokens": 33225,
+      "repeats": [
+        {
+          "step_ns": 129766657.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 150133780.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 147443958.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 153541056.0,
+          "context_tokens": 33225
+        },
+        {
+          "step_ns": 134600021.5,
+          "context_tokens": 33225
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "step_ns": 18232957.5,
+      "context_tokens": 1978,
+      "repeats": [
+        {
+          "step_ns": 18232957.5,
+          "context_tokens": 2180
+        },
+        {
+          "step_ns": 18066939.5,
+          "context_tokens": 1978
+        },
+        {
+          "step_ns": 18581981.0,
+          "context_tokens": 1993
+        },
+        {
+          "step_ns": 18306480.25,
+          "context_tokens": 1928
+        },
+        {
+          "step_ns": 18149072.75,
+          "context_tokens": 1974
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "step_ns": 23874723.0,
+      "context_tokens": 1973,
+      "repeats": [
+        {
+          "step_ns": 22743285.0,
+          "context_tokens": 1909
+        },
+        {
+          "step_ns": 25303448.0,
+          "context_tokens": 1962
+        },
+        {
+          "step_ns": 23874723.0,
+          "context_tokens": 1994
+        },
+        {
+          "step_ns": 22530624.0,
+          "context_tokens": 1973
+        },
+        {
+          "step_ns": 25979874.5,
+          "context_tokens": 1980
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "step_ns": 36739036.0,
+      "context_tokens": 1982,
+      "repeats": [
+        {
+          "step_ns": 33535641.5,
+          "context_tokens": 1982
+        },
+        {
+          "step_ns": 37141272.0,
+          "context_tokens": 1992
+        },
+        {
+          "step_ns": 35774237.5,
+          "context_tokens": 1944
+        },
+        {
+          "step_ns": 36778106.0,
+          "context_tokens": 1999
+        },
+        {
+          "step_ns": 36739036.0,
+          "context_tokens": 1971
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "step_ns": 56299397.5,
+      "context_tokens": 1985,
+      "repeats": [
+        {
+          "step_ns": 48581490.0,
+          "context_tokens": 2020
+        },
+        {
+          "step_ns": 58140177.5,
+          "context_tokens": 1991
+        },
+        {
+          "step_ns": 56299397.5,
+          "context_tokens": 1985
+        },
+        {
+          "step_ns": 58345288.5,
+          "context_tokens": 1980
+        },
+        {
+          "step_ns": 44376188.0,
+          "context_tokens": 1916
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "step_ns": 93614949.5,
+      "context_tokens": 1966,
+      "repeats": [
+        {
+          "step_ns": 92000860.0,
+          "context_tokens": 1966
+        },
+        {
+          "step_ns": 93614949.5,
+          "context_tokens": 1931
+        },
+        {
+          "step_ns": 92871322.5,
+          "context_tokens": 1981
+        },
+        {
+          "step_ns": 102283275.0,
+          "context_tokens": 1967
+        },
+        {
+          "step_ns": 103498633.0,
+          "context_tokens": 1959
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "step_ns": 138577460.0,
+      "context_tokens": 1982,
+      "repeats": [
+        {
+          "step_ns": 147571870.5,
+          "context_tokens": 1992
+        },
+        {
+          "step_ns": 135256146.0,
+          "context_tokens": 1991
+        },
+        {
+          "step_ns": 137070086.0,
+          "context_tokens": 1967
+        },
+        {
+          "step_ns": 138577460.0,
+          "context_tokens": 1982
+        },
+        {
+          "step_ns": 149799857.5,
+          "context_tokens": 1930
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0,
+      "step_ns": 20318068.25,
+      "context_tokens": 34593,
+      "repeats": [
+        {
+          "step_ns": 20318068.25,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 20434961.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 20286991.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 20333821.25,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 20266233.5,
+          "context_tokens": 34593
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128,
+      "step_ns": 30650529.0,
+      "context_tokens": 34593,
+      "repeats": [
+        {
+          "step_ns": 26959508.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 31400421.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 28778793.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 30650529.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 31241626.0,
+          "context_tokens": 34593
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256,
+      "step_ns": 42944000.0,
+      "context_tokens": 34593,
+      "repeats": [
+        {
+          "step_ns": 42944000.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 43852792.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 41117014.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 45528487.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 42851005.5,
+          "context_tokens": 34593
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512,
+      "step_ns": 60515917.0,
+      "context_tokens": 34593,
+      "repeats": [
+        {
+          "step_ns": 64988525.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 59895240.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 60515917.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 53318706.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 64200167.0,
+          "context_tokens": 34593
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024,
+      "step_ns": 108652679.0,
+      "context_tokens": 34593,
+      "repeats": [
+        {
+          "step_ns": 101304117.0,
+          "context_tokens": 34642
+        },
+        {
+          "step_ns": 108652679.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 99912392.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 113517768.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 108743584.0,
+          "context_tokens": 34593
+        }
+      ]
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536,
+      "step_ns": 156598365.5,
+      "context_tokens": 34593,
+      "repeats": [
+        {
+          "step_ns": 159107576.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 159049227.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 151878957.0,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 156598365.5,
+          "context_tokens": 34593
+        },
+        {
+          "step_ns": 155916544.0,
+          "context_tokens": 34593
+        }
+      ]
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "step_ns": 20010581.5,
+      "context_tokens": 4099,
+      "repeats": [
+        {
+          "step_ns": 20028636.5,
+          "context_tokens": 4122
+        },
+        {
+          "step_ns": 20010581.5,
+          "context_tokens": 4074
+        },
+        {
+          "step_ns": 20038711.5,
+          "context_tokens": 4050
+        },
+        {
+          "step_ns": 19835245.75,
+          "context_tokens": 4102
+        },
+        {
+          "step_ns": 19693837.75,
+          "context_tokens": 4099
+        }
+      ]
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "step_ns": 30968731.5,
+      "context_tokens": 4076,
+      "repeats": [
+        {
+          "step_ns": 32368250.5,
+          "context_tokens": 4099
+        },
+        {
+          "step_ns": 26683868.0,
+          "context_tokens": 4061
+        },
+        {
+          "step_ns": 31202067.0,
+          "context_tokens": 4149
+        },
+        {
+          "step_ns": 29038455.0,
+          "context_tokens": 4076
+        },
+        {
+          "step_ns": 30968731.5,
+          "context_tokens": 4043
+        }
+      ]
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "step_ns": 40945321.0,
+      "context_tokens": 4066,
+      "repeats": [
+        {
+          "step_ns": 40945321.0,
+          "context_tokens": 4006
+        },
+        {
+          "step_ns": 44657561.5,
+          "context_tokens": 4077
+        },
+        {
+          "step_ns": 41486562.0,
+          "context_tokens": 4080
+        },
+        {
+          "step_ns": 37028554.5,
+          "context_tokens": 4066
+        },
+        {
+          "step_ns": 36618883.0,
+          "context_tokens": 3999
+        }
+      ]
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "step_ns": 63138096.0,
+      "context_tokens": 4065,
+      "repeats": [
+        {
+          "step_ns": 63138096.0,
+          "context_tokens": 4073
+        },
+        {
+          "step_ns": 48178817.0,
+          "context_tokens": 4017
+        },
+        {
+          "step_ns": 53036931.0,
+          "context_tokens": 4012
+        },
+        {
+          "step_ns": 68161861.0,
+          "context_tokens": 4065
+        },
+        {
+          "step_ns": 67832095.5,
+          "context_tokens": 4098
+        }
+      ]
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "step_ns": 98363510.5,
+      "context_tokens": 4090,
+      "repeats": [
+        {
+          "step_ns": 95834073.0,
+          "context_tokens": 4124
+        },
+        {
+          "step_ns": 97646838.5,
+          "context_tokens": 4090
+        },
+        {
+          "step_ns": 98363510.5,
+          "context_tokens": 4068
+        },
+        {
+          "step_ns": 107040876.0,
+          "context_tokens": 4080
+        },
+        {
+          "step_ns": 115677416.0,
+          "context_tokens": 4092
+        }
+      ]
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "step_ns": 159238895.5,
+      "context_tokens": 4069,
+      "repeats": [
+        {
+          "step_ns": 161019661.0,
+          "context_tokens": 4069
+        },
+        {
+          "step_ns": 157659075.0,
+          "context_tokens": 4116
+        },
+        {
+          "step_ns": 144324956.0,
+          "context_tokens": 4101
+        },
+        {
+          "step_ns": 159853357.0,
+          "context_tokens": 3996
+        },
+        {
+          "step_ns": 159238895.5,
+          "context_tokens": 4005
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 0
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 128
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 256
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 512
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1024
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1536
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 0
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 128
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 256
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 512
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1024
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1536
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+engine default ready: 
+decode N=1: median TPOT 15.92 ms
+decode N=16: median TPOT 16.39 ms
+decode N=32: median TPOT 17.76 ms
+decode N=64: median TPOT 18.72 ms
+decode N=128: median TPOT 21.05 ms
+decode N=192: median TPOT 25.17 ms
+decode N=256: median TPOT 31.45 ms
+prefill L=128: median TTFT 26.25 ms
+prefill L=256: median TTFT 33.81 ms
+prefill L=512: median TTFT 54.60 ms
+prefill L=1024: median TTFT 102.29 ms
+prefill L=1536: median TTFT 148.96 ms
+prefill L=2000: median TTFT 195.69 ms
+{"step_base_ns": 15318700.581569035, "ns_per_decoding_sequence": 56930.05606630721, "ns_per_prefill_token": 91098.53119123157, "tokens_per_step": 325, "tpot_slo_ms": 50}
+STEP MODEL DONE
+one token per chunk on 16 streams; KV cache 111616 tokens
+N=1 C=8 L=0: 15.90 ms, context 29
+N=1 C=8 L=128: 20.98 ms, context 29
+N=1 C=8 L=256: 30.22 ms, context 29
+N=1 C=8 L=512: 47.51 ms, context 29
+N=1 C=8 L=1024: 88.30 ms, context 29
+N=1 C=8 L=1536: 142.79 ms, context 29
+N=1 C=512 L=0: 15.91 ms, context 533
+N=1 C=512 L=128: 20.85 ms, context 533
+N=1 C=512 L=256: 31.21 ms, context 533
+N=1 C=512 L=512: 48.78 ms, context 533
+N=1 C=512 L=1024: 87.65 ms, context 533
+N=1 C=512 L=1536: 140.31 ms, context 533
+N=1 C=2048 L=0: 15.98 ms, context 2069
+N=1 C=2048 L=128: 22.71 ms, context 2069
+N=1 C=2048 L=256: 32.83 ms, context 2069
+N=1 C=2048 L=512: 53.79 ms, context 2069
+N=1 C=2048 L=1024: 100.36 ms, context 2069
+N=1 C=2048 L=1536: 141.46 ms, context 2069
+N=16 C=8 L=0: 16.18 ms, context 465
+N=16 C=8 L=128: 22.05 ms, context 465
+N=16 C=8 L=256: 31.94 ms, context 465
+N=16 C=8 L=512: 48.51 ms, context 465
+N=16 C=8 L=1024: 86.51 ms, context 465
+N=16 C=8 L=1536: 142.30 ms, context 465
+N=16 C=512 L=0: 16.82 ms, context 8553
+N=16 C=512 L=128: 23.42 ms, context 8553
+N=16 C=512 L=256: 32.93 ms, context 8553
+N=16 C=512 L=512: 55.08 ms, context 8553
+N=16 C=512 L=1024: 96.36 ms, context 8553
+N=16 C=512 L=1536: 137.61 ms, context 8553
+N=16 C=2048 L=0: 18.11 ms, context 33225
+N=16 C=2048 L=128: 28.33 ms, context 33225
+N=16 C=2048 L=256: 37.91 ms, context 33225
+N=16 C=2048 L=512: 50.82 ms, context 33225
+N=16 C=2048 L=1024: 92.97 ms, context 33225
+N=16 C=2048 L=1536: 147.44 ms, context 33225
+N=64 C=8 L=0: 18.23 ms, context 1978
+N=64 C=8 L=128: 23.87 ms, context 1973
+N=64 C=8 L=256: 36.74 ms, context 1982
+N=64 C=8 L=512: 56.30 ms, context 1985
+N=64 C=8 L=1024: 93.61 ms, context 1966
+N=64 C=8 L=1536: 138.58 ms, context 1982
+N=64 C=512 L=0: 20.32 ms, context 34593
+N=64 C=512 L=128: 30.65 ms, context 34593
+N=64 C=512 L=256: 42.94 ms, context 34593
+N=64 C=512 L=512: 60.52 ms, context 34593
+N=64 C=512 L=1024: 108.65 ms, context 34593
+N=64 C=512 L=1536: 156.60 ms, context 34593
+N=128 C=8 L=0: 20.01 ms, context 4099
+N=128 C=8 L=128: 30.97 ms, context 4076
+N=128 C=8 L=256: 40.95 ms, context 4066
+N=128 C=8 L=512: 63.14 ms, context 4065
+N=128 C=8 L=1024: 98.36 ms, context 4090
+N=128 C=8 L=1536: 159.24 ms, context 4069
+STEP COST DONE
+engine batched325 ready: --max-num-batched-tokens 325
+{"concurrency": 64, "measured": 100, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 85.070004, "p99_ttft_ms": 573.080238, "p50_tpot_ms": 26.575014737288136, "p99_tpot_ms": 29.92231394117647}
+{"concurrency": 128, "measured": 100, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 175.664965, "p99_ttft_ms": 2353.458995, "p50_tpot_ms": 41.15858213978495, "p99_tpot_ms": 43.75307911764706}
+slots=128 fit={"prefill_ns_per_prompt_token": 146344.4001367534, "prefill_base_ns": 490806873.50358474, "ns_per_output_token": 40727341.55426316, "ttft_mape": 2.002631970093338, "slot_time_mape": 0.11620907786068017}
+PHASE1 DONE B=325

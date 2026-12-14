@@ -1,0 +1,497 @@
+{
+  "base_ns": 10257365.784424253,
+  "ns_per_decoding_sequence": 35082.844424923875,
+  "ns_per_decoding_sequence_squared": 355.5687658409212,
+  "ns_per_prefill_token": 82799.23618165878,
+  "ns_per_context_token": 184.26907248110547,
+  "mean_abs_residual": 0.07062734613341465,
+  "max_abs_residual": 0.3523860611110388,
+  "points": [
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "context_tokens": 29,
+      "measured_ns": 15901677.5,
+      "fitted_ns": 10298148.00071697,
+      "residual": -0.3523860611110388
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "context_tokens": 29,
+      "measured_ns": 20983957,
+      "fitted_ns": 20896450.231969293,
+      "residual": -0.004170174768786783
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "context_tokens": 29,
+      "measured_ns": 30223722,
+      "fitted_ns": 31494752.463221617,
+      "residual": 0.04205406809993875
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "context_tokens": 29,
+      "measured_ns": 47510919,
+      "fitted_ns": 52691356.925726265,
+      "residual": 0.10903678638012168
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "context_tokens": 29,
+      "measured_ns": 88297760,
+      "fitted_ns": 95084565.85073556,
+      "residual": 0.07686271826981296
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "context_tokens": 29,
+      "measured_ns": 142789269,
+      "fitted_ns": 137477774.77574486,
+      "residual": -0.03719813303515928
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0,
+      "context_tokens": 533,
+      "measured_ns": 15914254.0,
+      "fitted_ns": 10391019.613247447,
+      "residual": -0.34706209833979984
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128,
+      "context_tokens": 533,
+      "measured_ns": 20854097,
+      "fitted_ns": 20989321.84449977,
+      "residual": 0.0064843298896984395
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256,
+      "context_tokens": 533,
+      "measured_ns": 31206954,
+      "fitted_ns": 31587624.075752094,
+      "residual": 0.012198245165231263
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512,
+      "context_tokens": 533,
+      "measured_ns": 48784653,
+      "fitted_ns": 52784228.53825674,
+      "residual": 0.08198429818198649
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024,
+      "context_tokens": 533,
+      "measured_ns": 87646320,
+      "fitted_ns": 95177437.46326604,
+      "residual": 0.0859262255764537
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536,
+      "context_tokens": 533,
+      "measured_ns": 140314564,
+      "fitted_ns": 137570646.38827533,
+      "residual": -0.019555472600297392
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 0,
+      "context_tokens": 2069,
+      "measured_ns": 15978028.5,
+      "fitted_ns": 10674056.908578426,
+      "residual": -0.33195407001693444
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 128,
+      "context_tokens": 2069,
+      "measured_ns": 22706682,
+      "fitted_ns": 21272359.13983075,
+      "residual": -0.0631674350382522
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 256,
+      "context_tokens": 2069,
+      "measured_ns": 32828030,
+      "fitted_ns": 31870661.371083073,
+      "residual": -0.029163145912713212
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 512,
+      "context_tokens": 2069,
+      "measured_ns": 53790438,
+      "fitted_ns": 53067265.83358772,
+      "residual": -0.013444251307495934
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1024,
+      "context_tokens": 2069,
+      "measured_ns": 100362716,
+      "fitted_ns": 95460474.75859702,
+      "residual": -0.04884524290278258
+    },
+    {
+      "decoding_count": 1,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1536,
+      "context_tokens": 2069,
+      "measured_ns": 141461490,
+      "fitted_ns": 137853683.6836063,
+      "residual": -0.025503805427142773
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "context_tokens": 465,
+      "measured_ns": 16181554.5,
+      "fitted_ns": 10995402.017982025,
+      "residual": -0.3204977916069791
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "context_tokens": 465,
+      "measured_ns": 22052746.0,
+      "fitted_ns": 21593704.24923435,
+      "residual": -0.02081562771210676
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "context_tokens": 465,
+      "measured_ns": 31938393.0,
+      "fitted_ns": 32192006.480486672,
+      "residual": 0.00794070886680718
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "context_tokens": 465,
+      "measured_ns": 48506874.0,
+      "fitted_ns": 53388610.94299132,
+      "residual": 0.1006401060392248
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "context_tokens": 465,
+      "measured_ns": 86507780.0,
+      "fitted_ns": 95781819.86800061,
+      "residual": 0.10720469150867831
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "context_tokens": 465,
+      "measured_ns": 142302009.0,
+      "fitted_ns": 138175028.7930099,
+      "residual": -0.029001559682759595
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0,
+      "context_tokens": 8553,
+      "measured_ns": 16818082.0,
+      "fitted_ns": 12485770.276209205,
+      "residual": -0.2575984421880447
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128,
+      "context_tokens": 8553,
+      "measured_ns": 23420435.0,
+      "fitted_ns": 23084072.50746153,
+      "residual": -0.014361923360452987
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256,
+      "context_tokens": 8553,
+      "measured_ns": 32929302.0,
+      "fitted_ns": 33682374.73871385,
+      "residual": 0.022869380550910343
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512,
+      "context_tokens": 8553,
+      "measured_ns": 55078789.5,
+      "fitted_ns": 54878979.2012185,
+      "residual": -0.003627717685798074
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024,
+      "context_tokens": 8553,
+      "measured_ns": 96363964.0,
+      "fitted_ns": 97272188.1262278,
+      "residual": 0.009424935302866911
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536,
+      "context_tokens": 8553,
+      "measured_ns": 137611731.0,
+      "fitted_ns": 139665397.0512371,
+      "residual": 0.014923626323958576
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 0,
+      "context_tokens": 33225,
+      "measured_ns": 18106633.75,
+      "fitted_ns": 17032056.83246304,
+      "residual": -0.05934713941717405
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 128,
+      "context_tokens": 33225,
+      "measured_ns": 28333465.0,
+      "fitted_ns": 27630359.063715365,
+      "residual": -0.024815388315006133
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 256,
+      "context_tokens": 33225,
+      "measured_ns": 37912242.5,
+      "fitted_ns": 38228661.29496769,
+      "residual": 0.00834608490826383
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 512,
+      "context_tokens": 33225,
+      "measured_ns": 50819335.0,
+      "fitted_ns": 59425265.75747234,
+      "residual": 0.16934363185729084
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1024,
+      "context_tokens": 33225,
+      "measured_ns": 92971901.5,
+      "fitted_ns": 101818474.68248163,
+      "residual": 0.09515319187573712
+    },
+    {
+      "decoding_count": 16,
+      "context_prompt_tokens": 2048,
+      "prefill_tokens": 1536,
+      "context_tokens": 33225,
+      "measured_ns": 147443958.0,
+      "fitted_ns": 144211683.60749093,
+      "residual": -0.021922053886460867
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "context_tokens": 1978,
+      "measured_ns": 18232957.5,
+      "fitted_ns": 14323561.71787142,
+      "residual": -0.21441369465861915
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "context_tokens": 1973,
+      "measured_ns": 23874723.0,
+      "fitted_ns": 24920942.603761338,
+      "residual": 0.04382122480588938
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "context_tokens": 1982,
+      "measured_ns": 36739036.0,
+      "fitted_ns": 35520903.25666599,
+      "residual": -0.0331563610796432
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "context_tokens": 1985,
+      "measured_ns": 56299397.5,
+      "fitted_ns": 56718060.52638809,
+      "residual": 0.007436367793955279
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "context_tokens": 1966,
+      "measured_ns": 93614949.5,
+      "fitted_ns": 99107768.33902024,
+      "residual": 0.058674590632773214
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "context_tokens": 1982,
+      "measured_ns": 138577460.0,
+      "fitted_ns": 141503925.56918922,
+      "residual": 0.021117904522057345
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 0,
+      "context_tokens": 34593,
+      "measured_ns": 20318068.25,
+      "fitted_ns": 20333497.516842674,
+      "residual": 0.0007593865052931134
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 128,
+      "context_tokens": 34593,
+      "measured_ns": 30650529.0,
+      "fitted_ns": 30931799.748095,
+      "residual": 0.009176701260033662
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 256,
+      "context_tokens": 34593,
+      "measured_ns": 42944000.0,
+      "fitted_ns": 41530101.979347326,
+      "residual": -0.03292422738107009
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 512,
+      "context_tokens": 34593,
+      "measured_ns": 60515917.0,
+      "fitted_ns": 62726706.44185197,
+      "residual": 0.036532362912917164
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1024,
+      "context_tokens": 34593,
+      "measured_ns": 108652679.0,
+      "fitted_ns": 105119915.36686127,
+      "residual": -0.03251428004953961
+    },
+    {
+      "decoding_count": 64,
+      "context_prompt_tokens": 512,
+      "prefill_tokens": 1536,
+      "context_tokens": 34593,
+      "measured_ns": 156598365.5,
+      "fitted_ns": 147513124.29187056,
+      "residual": -0.05801619435248471
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 0,
+      "context_tokens": 4099,
+      "measured_ns": 20010581.5,
+      "fitted_ns": 21328927.458452214,
+      "residual": 0.06588244117004863
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 128,
+      "context_tokens": 4076,
+      "measured_ns": 30968731.5,
+      "fitted_ns": 31922991.50103747,
+      "residual": 0.030813661225919796
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 256,
+      "context_tokens": 4066,
+      "measured_ns": 40945321.0,
+      "fitted_ns": 42519451.041564986,
+      "residual": 0.03844468679498168
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 512,
+      "context_tokens": 4065,
+      "measured_ns": 63138096.0,
+      "fitted_ns": 63715871.23499715,
+      "residual": 0.0091509765355793
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1024,
+      "context_tokens": 4090,
+      "measured_ns": 98363510.5,
+      "fitted_ns": 106113686.88681847,
+      "residual": 0.07879117314360663
+    },
+    {
+      "decoding_count": 128,
+      "context_prompt_tokens": 8,
+      "prefill_tokens": 1536,
+      "context_tokens": 4069,
+      "measured_ns": 159238895.5,
+      "fitted_ns": 148503026.16130567,
+      "residual": -0.0674198932678124
+    }
+  ]
+}
