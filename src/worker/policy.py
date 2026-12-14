@@ -197,6 +197,28 @@ CALIBRATION_PERCENTILE = 0.9
 CALIBRATION_MIN_SHARE_OF_BUDGET = 0.5
 
 
+def predicted_wait_ns(
+    step_model: StepModel, tokens_per_step: int,
+    pending_prompt_tokens: int, decoding_count: int, prompt_tokens: int,
+) -> int | None:
+    """Predict the time until a new prompt's first token, uncorrected.
+
+    The engine runs at most tokens_per_step tokens per step and decodes one
+    token for each of decoding_count records first, leaving prefill_room for
+    prompts. The new prompt's first token comes once pending_prompt_tokens and
+    its own prompt_tokens are prefilled: ceil(sum / prefill_room) steps of
+    step_model.step_ns(decoding_count, prefill_room) each. Returns None when
+    the decoding records leave no prefill room, so the prompt never starts.
+    TokenBudgetDeadline admits with this prediction; the router ranks
+    replicas with it.
+    """
+    prefill_room = tokens_per_step - decoding_count
+    if prefill_room <= 0:
+        return None
+    steps = math.ceil((pending_prompt_tokens + prompt_tokens) / prefill_room)
+    return steps * step_model.step_ns(decoding_count, prefill_room)
+
+
 class TokenBudgetDeadline:
     """Accept only if the engine can prefill the candidate's prompt by its deadline.
 
@@ -207,7 +229,7 @@ class TokenBudgetDeadline:
     its own are prefilled, which takes
     ceil((pending_prompt_tokens + candidate prompt) / prefill_room) steps, each
     lasting step_model.step_ns(decoding_count, prefill_room). That is the
-    predicted wait. The candidate is rejected if admission time plus
+    predicted wait, computed by predicted_wait_ns(). The candidate is rejected if admission time plus
     correction() times the predicted wait is after its deadline.
 
     The prediction assumes that the engine prefills prompts in arrival order
@@ -252,11 +274,12 @@ class TokenBudgetDeadline:
         """
         if _queue_full(load, self.queue_capacity):
             return Decision("OVERLOADED")
-        prefill_room = self.tokens_per_step - load.decoding_count
-        if prefill_room <= 0:
+        wait_ns = predicted_wait_ns(
+            self.step_model, self.tokens_per_step,
+            load.pending_prompt_tokens, load.decoding_count, candidate.prompt_tokens,
+        )
+        if wait_ns is None:
             return Decision("DEADLINE_INFEASIBLE")
-        steps = math.ceil((load.pending_prompt_tokens + candidate.prompt_tokens) / prefill_room)
-        wait_ns = steps * self.step_model.step_ns(load.decoding_count, prefill_room)
         prediction = Prediction(wait_ns, self.correction())
         if (
             candidate.deadline_ns is not None
