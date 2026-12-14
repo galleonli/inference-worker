@@ -400,6 +400,12 @@ measured directly, a five-parameter cost model fitted to them, and a
 same-machine check of the simulator's predictions, written and committed
 before the runs. Three of the four criteria failed; the README there says where
 the model is wrong.
+`bench/results/2026-12-15-4xrtx4090-round5/` holds the fifth: four replicas
+on one machine behind the router. With fresh load information the four
+strategies are within 1.3% of each other; with 1 s or 5 s polls and no
+accounting goodput drops by up to 53%, and counting the router's own sends
+(time or seq) removes that loss. The multi-replica simulator predicted the
+mean within 2.2% but missed two stale-view runs by 22% and 35%.
 
 ## License
 
