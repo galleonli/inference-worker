@@ -353,3 +353,8 @@ policy, with predictions written before the runs and checked against them.
 policy with online calibration, a capacity sweep from 0.6C to 1.5C, and the
 log of every prediction. Most of the gain over the default engine comes from
 the engine's token budget per step; admission adds to it under overload.
+`bench/results/2026-12-14-rtx4090-round4/` holds the fourth: engine steps
+measured directly, a five-parameter cost model fitted to them, and a
+same-machine check of the simulator's predictions, written and committed
+before the runs. Three of the four criteria failed; the README there says where
+the model is wrong.
