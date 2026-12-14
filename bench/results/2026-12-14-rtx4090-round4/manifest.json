@@ -1,0 +1,82 @@
+{
+  "machine": {
+    "provider": "vast.ai, on-demand, verified",
+    "instance_id": 65810487,
+    "offer_id": 64532373,
+    "location": "Malaysia",
+    "price_usd_per_hour": 0.4222,
+    "bandwidth_price_usd_per_gb": {"down": 0.0026},
+    "created_utc": "2026-12-14T10:10:27Z",
+    "destroyed_utc": "2026-12-14T11:42:56Z",
+    "billed_hours": 1.541,
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "nvidia_driver": "580.105.08",
+    "cpu": "AMD EPYC 7B13 64-Core Processor",
+    "cpu_cores_container_quota": 17.5,
+    "memory_container_limit_gib": 258.5,
+    "disk_gb": 80,
+    "same_host_as_round_3": "same public address and hardware as round 3's instance 63529482"
+  },
+  "software": {
+    "image": "vllm/vllm-openai:v0.34.0",
+    "vllm": "0.34.0",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.22.2",
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "code_commit": "4bdaa5d",
+    "code_transfer": "rsync of the working tree without .git; no credentials on the machine"
+  },
+  "step_model": {
+    "file": "step-model/step_model.json",
+    "step_base_ns": 15318700.58,
+    "ns_per_decoding_sequence": 56930.06,
+    "ns_per_prefill_token": 91098.53,
+    "tokens_per_step": 325
+  },
+  "b_star": {
+    "value": 325,
+    "validation": "bench.calibrate on seed 114, --levels 64 128, --max-num-batched-tokens 325: p99 TPOT 29.9 ms at 64 and 43.8 ms at 128",
+    "corrected": false
+  },
+  "step_cost": {
+    "file": "step-cost/step_cost.json",
+    "engine": "default flags (max_num_batched_tokens 2048)",
+    "grid": {"decoding_counts": [1, 16, 64, 128], "context_prompt_tokens": [8, 512, 2048], "prefill_tokens": [0, 128, 256, 512, 1024, 1536]},
+    "output_tokens": 300,
+    "repeats": 5,
+    "kv_cache_tokens_read": 111616,
+    "skipped": "N=64 C=2048, N=128 C=512, N=128 C=2048 (over 80% of the KV cache)",
+    "one_token_per_chunk_check": "16 requests of 64 tokens, 64 chunks each"
+  },
+  "engine_cost": {
+    "file": "engine-cost/engine_cost.json",
+    "fit": "ordinary least squares over 54 points, bench/sim/fit_cost.py",
+    "mean_abs_residual": 0.0706,
+    "max_abs_residual": 0.3524
+  },
+  "predictions": {
+    "file": "predictions/predictions.csv",
+    "commit": "1d8fa8b5b4682b03d4d460832163abf57c591421",
+    "committed_utc": "2026-12-14T10:39:19Z",
+    "validation_driver_started_utc": "2026-12-14T10:39:29Z"
+  },
+  "validation": {
+    "seeds": [21, 24, 52],
+    "rate_multipliers": [1.2, 1.5],
+    "capacities_req_per_s": {"21": 15, "24": 12, "52": 26},
+    "ttft_slo_ms": 2000,
+    "tpot_slo_ms": 50,
+    "engine_groups": {
+      "default": {"flags": [], "configs": ["a0"]},
+      "batched162": {"flags": ["--max-num-batched-tokens", "162", "--max-num-seqs", "162"], "configs": ["g-B-half"]},
+      "batched325": {"flags": ["--max-num-batched-tokens", "325"], "configs": ["g-B", "j"]},
+      "batched650": {"flags": ["--max-num-batched-tokens", "650"], "configs": ["g-B-double"]}
+    },
+    "token_budget_worker": {"slots": 256, "queue_capacity": 64, "tokens_per_step": 325, "calibrate": true},
+    "run_count": 30
+  },
+  "run_times_utc": {
+    "phase1_model_download_step_model_step_cost_validation": "10:24-10:38",
+    "validation_runs": "10:39-11:42"
+  }
+}
