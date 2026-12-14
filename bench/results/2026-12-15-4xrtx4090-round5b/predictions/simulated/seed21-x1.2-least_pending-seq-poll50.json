@@ -1,0 +1,85 @@
+{
+  "mode": "simulated-routed",
+  "replica_count": 4,
+  "strategy": "least_pending",
+  "accounting": "seq",
+  "poll_interval_ms": 50,
+  "seed": 0,
+  "workload": {
+    "artifact_id": "llm-v1",
+    "source": "BurstGPT",
+    "trace_start_s": 868887.6015859989,
+    "trace_duration_s": 2400.0,
+    "rate_per_second": 114,
+    "count": 7605,
+    "window_ns": 66710526316,
+    "ttft_slo_ns": 2000000000,
+    "tpot_slo_ns": 50000000,
+    "timeout_ns": 300000000000,
+    "max_model_len": 32768,
+    "failed_request_count": 0,
+    "adjusted_token_count": 0
+  },
+  "summary": {
+    "request_count": 7605,
+    "measurement_window_ns": 66710526316,
+    "status_counts": {
+      "success": 6967,
+      "rejected": 625,
+      "execution_failed": 13
+    },
+    "rejection_reasons": {
+      "DEADLINE_INFEASIBLE": 625
+    },
+    "goodput_per_second": 104.43629191288541,
+    "rejection_rate": 0.08218277449046679,
+    "timeout_rate": 0.0,
+    "p95_success_latency_ms": 9641.344112,
+    "p99_success_latency_ms": 11733.036851,
+    "max_send_lag_ms": 0.0,
+    "receipt_count": 0,
+    "request_bytes": 0,
+    "response_bytes": 0,
+    "snapshot_count": 0,
+    "snapshot_error_count": 0,
+    "snapshot_request_bytes": 0,
+    "snapshot_response_bytes": 0,
+    "max_sampled_queued_count": null,
+    "slo_met_count": 6967,
+    "slo_met_share": 0.9161078238001314,
+    "slo_goodput_per_second": 104.43629191288541,
+    "slo_token_goodput_per_second": 29913.54003935333,
+    "p50_ttft_ms": 1693.006278,
+    "p50_tpot_ms": 45.81360725454546,
+    "p95_ttft_ms": 1934.320487,
+    "p95_tpot_ms": 46.29044210358566,
+    "p99_ttft_ms": 1972.506615,
+    "p99_tpot_ms": 46.47547742567568,
+    "output_token_mismatch_count": 0,
+    "replica_request_counts": [
+      1907,
+      1892,
+      1923,
+      1883
+    ],
+    "replica_slo_goodput_per_second": [
+      26.172781065006163,
+      26.157790926939146,
+      26.277712031475257,
+      25.828007889464843
+    ],
+    "replica_accepted_prompt_tokens": [
+      249044,
+      249551,
+      249525,
+      247105
+    ],
+    "prompt_token_imbalance": 1.0029932929739507,
+    "p50_send_lateness_ms": 0.0,
+    "p99_send_lateness_ms": 0.0,
+    "p50_decision_us": null,
+    "p99_decision_us": null,
+    "max_decision_us": null
+  },
+  "workload_sha256": "30ffa0916fbb67917d19d308be6c171faf2332c02fffe49cee1f629c77e8fe08"
+}
