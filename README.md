@@ -89,6 +89,7 @@ The executor is a callable `execute(attempt) -> bytes`. Two artifacts are served
 | `bench/step_cost.py` | Measures single engine steps on a real engine from the gaps between streamed tokens. |
 | `bench/sim/engine_cost.py`, `bench/sim/fit_cost.py` | The engine cost model and its least-squares fit to the measured steps. |
 | `bench/sim/engine.py`, `bench/sim/replay.py` | A step-by-step model of vLLM's scheduler, and a replay of a workload against it. |
+| `bench/sim/routed.py` | The same replay across several simulated replicas, routed by the router's own views and strategies. |
 | `bench/engine_metrics.py` | Reads vLLM's `/metrics` before and after a run and summarizes the difference. |
 | `bench/fake_engine.py` | A stand-in for `vllm serve` that streams tokens at set latencies. |
 | `bench/results/` | Measured results, one directory per machine and date, each with its own README. |
@@ -339,6 +340,22 @@ It writes the same row and per-request timings as `compare_policies.py`:
 
 `docs/design.md` states the scheduling rules the simulation follows and what
 it leaves out.
+
+`bench.sim.routed` simulates a routed run: several such engines, each with a
+token-budget worker, and in front of them the router's own `ReplicaView` and
+strategy code, polled every `--poll-interval-ms` of simulated time. It writes
+the report and per-request CSV that `bench.multi.replay` writes:
+
+```sh
+.venv/bin/python -m bench.sim.routed --workload /tmp/llm-rate114-seed21.json \
+  --engine-cost /tmp/engine_cost.json --max-num-batched-tokens 327 \
+  --replicas 4 --strategy predicted_wait --accounting seq --poll-interval-ms 50 \
+  --step-model /tmp/step_model.json --tokens-per-step 327 --calibrate \
+  --output /tmp/simulated-routed.json --request-timings /tmp/simulated-routed.csv
+```
+
+Nothing takes time between the simulated router and workers, so `time` and
+`seq` accounting give identical runs there; see `docs/design.md`.
 
 ## Route across replicas
 

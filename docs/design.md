@@ -297,6 +297,28 @@ too. The worker predicts with `step_model.json` and the engine runs on
 timings have the columns of `compare_policies.py`, without the engine
 histograms, so the result analyses read simulated and measured runs alike.
 
+**Several replicas.** `bench/sim/routed.py` runs several engine and
+token-budget worker pairs, each exactly as the single replay runs one, behind
+a simulated router. The router is the real code: a `ReplicaView` per replica
+under one accounting rule, and the `ReplicaPicker` the `Router` decides with
+(see "Routing across replicas"). What the `Router`'s polling thread and the
+replay client do is replaced by events in simulated time: at time 0 and every
+poll interval every worker answers a snapshot of its state at that instant,
+which goes to its view as if polled at that instant; each arrival is picked,
+put on account and admitted or rejected at once, and its receipt or rejection
+reaches the view at once; a request's end reaches the view at once. At equal
+times polls run first, then arrivals, then steps. With one replica, requests
+get exactly the single replay's results.
+
+The simulation leaves out every delay between router and workers: network,
+decision time, polling time, receipts arriving after a poll. Under those
+conditions `time` and `seq` drop each send at the same snapshot and give
+identical runs, so the simulation cannot tell them apart; the measured
+difference between them comes entirely from what it leaves out. As in the
+single replay, a step's results take effect when the step starts, so a
+snapshot taken during a step already shows the step's first tokens and
+finished requests, up to one step early.
+
 ## Routing across replicas
 
 `src/router/router.py` puts one `Router` in front of several workers. It is
@@ -328,7 +350,9 @@ Every view is read and changed under one lock, and `choose()` decides and
 puts the send on account under it, so two decisions never miss each other's
 send.
 
-**Strategies.** `round_robin` takes replicas in turn. `p2c` draws two
+**Strategies.** `ReplicaPicker` holds the strategies, separate from polling
+so the simulator can pick with the same code. `round_robin` takes replicas
+in turn. `p2c` draws two
 distinct replicas and takes the one with fewer pending prompt tokens.
 `least_pending` takes the fewest pending prompt tokens, ties broken at
 random. `predicted_wait` computes, for each replica, the same
