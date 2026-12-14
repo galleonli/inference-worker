@@ -195,14 +195,15 @@ def run_config(config: str, workload_path: Path, args: argparse.Namespace) -> di
     return row
 
 
-def write_request_timings(path: Path, results: list[dict]) -> None:
+def write_request_timings(path: Path, results: list[dict], extra_fields: tuple[str, ...] = ()) -> None:
     """Write each request's status, TTFT, and TPOT, to set against the engine's histograms.
 
-    attempt_id joins a row to the Worker's prediction log.
+    attempt_id joins a row to the Worker's prediction log. extra_fields are
+    further result keys to write after the usual columns.
     """
     fields = [
         "request_id", "attempt_id", "status", "ttft_ns", "tpot_ns", "prompt_tokens",
-        "output_tokens",
+        "output_tokens", *extra_fields,
     ]
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")

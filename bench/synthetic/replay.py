@@ -128,7 +128,14 @@ def token_timing(request, started_ns, measured):
     }
 
 
-async def send_request(stub, request, origin, worker_id, session, run_id, artifact_id=SYNTHETIC):
+async def send_request(
+    stub, request, origin, worker_id, session, run_id, artifact_id=SYNTHETIC, on_receipt=None,
+):
+    """Send one request and return what the client saw of it.
+
+    on_receipt, if given, is called with the admission_seq as soon as the
+    worker accepts the request, before the request ends.
+    """
     result = {
         **request,
         "attempt_id": str(uuid.uuid4()),
@@ -199,6 +206,8 @@ async def send_request(stub, request, origin, worker_id, session, run_id, artifa
                     admission_status="accepted", receipt_ns=now,
                     admission_seq=admission.receipt.admission_seq,
                 )
+                if on_receipt is not None:
+                    on_receipt(admission.receipt.admission_seq)
             elif kind == "rejection":
                 if (
                     result["admission_status"] == "accepted"
@@ -352,6 +361,18 @@ def summarize(workload, results, snapshots=()):
     return summary
 
 
+def meets_slos(workload, result):
+    """Whether an llm-v1 result succeeded with TTFT and TPOT within the workload's SLOs.
+
+    A request with one output token has no TPOT and meets that SLO.
+    """
+    return (
+        result["status"] == "success"
+        and result["ttft_ns"] <= workload["ttft_slo_ns"]
+        and (result["tpot_ns"] is None or result["tpot_ns"] <= workload["tpot_slo_ns"])
+    )
+
+
 def summarize_llm(workload, results, window_ns):
     """Return TTFT and TPOT percentiles over successes and goodput against both SLOs.
 
@@ -366,11 +387,7 @@ def summarize_llm(workload, results, window_ns):
     tpots_ms = sorted(
         result["tpot_ns"] / 1_000_000 for result in successes if result["tpot_ns"] is not None
     )
-    met = [
-        result for result in successes
-        if result["ttft_ns"] <= workload["ttft_slo_ns"]
-        and (result["tpot_ns"] is None or result["tpot_ns"] <= workload["tpot_slo_ns"])
-    ]
+    met = [result for result in successes if meets_slos(workload, result)]
     percentiles = {}
     for percent in (50, 95, 99):
         percentiles[f"p{percent}_ttft_ms"] = nearest_rank(ttfts_ms, percent / 100)
