@@ -4,7 +4,7 @@ import random
 from threading import Event
 import unittest
 
-from src.router.router import Replica, ReplicaView, Router
+from src.router.router import Replica, ReplicaPicker, ReplicaView, Router
 from src.worker.generated import worker_pb2 as pb
 from src.worker.policy import predicted_wait_ns
 from src.worker.step_model import StepModel
@@ -224,6 +224,25 @@ class StrategyTests(unittest.TestCase):
 
         self.assertEqual(len(router.decision_ns), 5)
         self.assertTrue(all(duration >= 0 for duration in router.decision_ns))
+
+
+class PickerTests(unittest.TestCase):
+    def test_the_picker_works_on_views_without_a_router(self):
+        # The multi-replica simulator picks this way, with views it keeps itself.
+        views = [ReplicaView("seq", snapshot(pending=300)), ReplicaView("seq", snapshot())]
+        picker = ReplicaPicker("least_pending", random.Random(0))
+
+        first = picker.pick(views, 10)
+        views[first].record_send("a", 400, sent_ns=0)
+        second = picker.pick(views, 10)
+
+        self.assertEqual((first, second), (1, 0))
+
+    def test_round_robin_keeps_its_place_across_picks(self):
+        views = [ReplicaView("none", snapshot()) for _ in range(3)]
+        picker = ReplicaPicker("round_robin", random.Random(0))
+
+        self.assertEqual([picker.pick(views, 10) for _ in range(5)], [0, 1, 2, 0, 1])
 
 
 class RouterAccountingTests(unittest.TestCase):

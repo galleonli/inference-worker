@@ -108,10 +108,9 @@ class ReplicaView:
         return self.snapshot.decoding_count
 
 
-class Router:
-    """Choose replicas with one of STRATEGIES over views kept by one of ACCOUNTING.
+class ReplicaPicker:
+    """Pick a replica from a list of ReplicaViews by one of STRATEGIES.
 
-    Strategies, all over the views:
     - round_robin: replicas in turn, ignoring load.
     - p2c: two distinct replicas drawn at random; the one with fewer pending
       prompt tokens, the first drawn on a tie.
@@ -121,6 +120,56 @@ class Router:
       the request's prompt, times the snapshot's wait_correction. A replica
       whose decoding count leaves no prefill room predicts an infinite wait.
     least_pending and predicted_wait break ties at random.
+
+    The Router and the multi-replica simulator (bench/sim/routed.py) both
+    pick through this class. It keeps only round_robin's position, and the
+    caller keeps the views consistent while pick() reads them.
+    """
+
+    def __init__(
+        self, strategy: str, rng: random.Random,
+        *, step_model: StepModel | None = None, tokens_per_step: int | None = None,
+    ):
+        """step_model and tokens_per_step are needed by predicted_wait only."""
+        self.strategy = strategy
+        self.step_model = step_model
+        self.tokens_per_step = tokens_per_step
+        self._rng = rng
+        self._next_round_robin = 0
+
+    def pick(self, views: list[ReplicaView], prompt_tokens: int) -> int:
+        """Return the index in views of the replica for a request with this prompt."""
+        if self.strategy == "round_robin":
+            index = self._next_round_robin
+            self._next_round_robin = (index + 1) % len(views)
+            return index
+        if self.strategy == "p2c":
+            first, second = self._rng.sample(range(len(views)), 2)
+            if views[second].pending_prompt_tokens() < views[first].pending_prompt_tokens():
+                return second
+            return first
+        if self.strategy == "least_pending":
+            costs = [view.pending_prompt_tokens() for view in views]
+        else:
+            costs = [self._predicted_wait(view, prompt_tokens) for view in views]
+        lowest = min(costs)
+        return self._rng.choice([index for index, cost in enumerate(costs) if cost == lowest])
+
+    def _predicted_wait(self, view: ReplicaView, prompt_tokens: int) -> float:
+        wait_ns = predicted_wait_ns(
+            self.step_model, self.tokens_per_step,
+            view.pending_prompt_tokens(), view.decoding_count(), prompt_tokens,
+        )
+        if wait_ns is None:
+            return math.inf
+        return wait_ns * view.snapshot.wait_correction
+
+
+class Router:
+    """Choose replicas with one of STRATEGIES over views kept by one of ACCOUNTING.
+
+    The strategies are ReplicaPicker's; rng, step_model and tokens_per_step
+    go to it.
 
     start() polls every replica once, so every view has a snapshot before the
     first choice, then starts the polling thread. The thread waits
@@ -140,17 +189,15 @@ class Router:
     ):
         """step_model and tokens_per_step are needed by predicted_wait only."""
         self.replicas = replicas
-        self.strategy = strategy
         self.accounting = accounting
         self.poll_interval_ns = poll_interval_ns
         self.gateway_session = gateway_session
-        self.step_model = step_model
-        self.tokens_per_step = tokens_per_step
         self.decision_ns: list[int] = []
-        self._rng = rng
+        self._picker = ReplicaPicker(
+            strategy, rng, step_model=step_model, tokens_per_step=tokens_per_step,
+        )
         self._clock = clock
         self._views: list[ReplicaView] = []
-        self._next_round_robin = 0
         self._poll_count = 0
         self._lock = Lock()
         self._stop = Event()
@@ -177,7 +224,7 @@ class Router:
         """Return the index of the replica to send to, and put the send on its account."""
         started_ns = self._clock()
         with self._lock:
-            index = self._pick(prompt_tokens)
+            index = self._picker.pick(self._views, prompt_tokens)
             self._views[index].record_send(request_id, prompt_tokens, self._clock())
         self.decision_ns.append(self._clock() - started_ns)
         return index
@@ -200,32 +247,6 @@ class Router:
         """Give replica index a new snapshot, as the polling thread does."""
         with self._lock:
             self._views[index].apply_snapshot(snapshot, poll_sent_ns)
-
-    def _pick(self, prompt_tokens: int) -> int:
-        if self.strategy == "round_robin":
-            index = self._next_round_robin
-            self._next_round_robin = (index + 1) % len(self._views)
-            return index
-        if self.strategy == "p2c":
-            first, second = self._rng.sample(range(len(self._views)), 2)
-            if self._views[second].pending_prompt_tokens() < self._views[first].pending_prompt_tokens():
-                return second
-            return first
-        if self.strategy == "least_pending":
-            costs = [view.pending_prompt_tokens() for view in self._views]
-        else:
-            costs = [self._predicted_wait(view, prompt_tokens) for view in self._views]
-        lowest = min(costs)
-        return self._rng.choice([index for index, cost in enumerate(costs) if cost == lowest])
-
-    def _predicted_wait(self, view: ReplicaView, prompt_tokens: int) -> float:
-        wait_ns = predicted_wait_ns(
-            self.step_model, self.tokens_per_step,
-            view.pending_prompt_tokens(), view.decoding_count(), prompt_tokens,
-        )
-        if wait_ns is None:
-            return math.inf
-        return wait_ns * view.snapshot.wait_correction
 
     def _poll(self, replica: Replica) -> tuple[pb.WorkerSnapshot, int]:
         # Returns the snapshot and when its request was sent.
