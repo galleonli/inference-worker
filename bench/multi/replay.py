@@ -9,8 +9,9 @@ Router, which keeps the replica views it decides from.
 The summary adds, beyond the single-worker one: each replica's request count
 and SLO goodput; the load imbalance, the largest replica's accepted prompt
 tokens divided by the mean over replicas; the p50 and p99 of each request's
-send lateness, its actual send time minus its scheduled arrival; and the
-p50, p99 and maximum time the Router took per decision.
+send lateness, its actual send time minus its scheduled arrival; the
+p50, p99 and maximum time the Router took per decision; and per replica,
+how many polls the Router dropped because they ran past their deadline.
 """
 
 import argparse
@@ -147,6 +148,7 @@ async def replay(
             channel.close()
     summary = summarize(workload, results)
     summary.update(summarize_replicas(workload, results, len(replicas), router.decision_ns))
+    summary["replica_poll_timeouts"] = router.poll_timeouts
     return {
         "mode": "routed",
         "replicas": [{"worker_id": r.worker_id, "address": r.address} for r in replicas],

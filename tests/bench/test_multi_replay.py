@@ -108,6 +108,7 @@ class RoutedReplayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary["status_counts"], {"success": 6})
         self.assertEqual([r["replica"] for r in report["results"]], [0, 1, 0, 1, 0, 1])
         self.assertEqual(summary["replica_request_counts"], [3, 3])
+        self.assertEqual(summary["replica_poll_timeouts"], [0, 0])
         self.assertEqual(summary["prompt_token_imbalance"], 1.0)
         self.assertGreaterEqual(summary["p50_send_lateness_ms"], 0)
         with TemporaryDirectory() as directory:
