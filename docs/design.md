@@ -346,6 +346,11 @@ prompt tokens of every send on account; its `decoding_count` is the
 snapshot's. One polling thread waits `poll_interval`, calls `GetWorkerState`
 on every replica in turn, gives each snapshot to its view, and repeats.
 `start()` takes one snapshot of each replica first, so no view is ever empty.
+A poll that runs past its 1 s deadline is dropped and counted for that
+replica (`poll_timeouts`, reported by the multi-replica replay), and the
+view keeps its last snapshot: a busy worker answered one poll in 1.27 s in
+round 5b, and that should not end the run. Any other poll error stops
+polling and `stop()` raises it.
 Every view is read and changed under one lock, and `choose()` decides and
 puts the send on account under it, so two decisions never miss each other's
 send.

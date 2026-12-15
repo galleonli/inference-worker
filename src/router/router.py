@@ -21,6 +21,8 @@ import random
 from threading import Event, Lock, Thread
 from time import monotonic_ns
 
+import grpc
+
 from src.worker.generated import worker_pb2 as pb
 from src.worker.generated import worker_pb2_grpc as rpc
 from src.worker.policy import predicted_wait_ns
@@ -175,7 +177,10 @@ class Router:
     first choice, then starts the polling thread. The thread waits
     poll_interval_ns, polls the replicas one after another, and repeats, so a
     view's snapshot is at most one interval plus one round of polls old.
-    Every view is read and
+    A poll that runs past its 1 s deadline is dropped: the view keeps its
+    last snapshot, poll_timeouts counts it for that replica, and polling
+    goes on with the next replica. Any other poll error stops polling, and
+    stop() raises it. Every view is read and
     changed under one lock, which choose() holds while it decides, so a
     decision never sees half of a snapshot's update. decision_ns keeps how
     long each choose() call took, including the wait for the lock.
@@ -193,6 +198,8 @@ class Router:
         self.poll_interval_ns = poll_interval_ns
         self.gateway_session = gateway_session
         self.decision_ns: list[int] = []
+        # Written by the polling thread; read it after stop().
+        self.poll_timeouts = [0] * len(replicas)
         self._picker = ReplicaPicker(
             strategy, rng, step_model=step_model, tokens_per_step=tokens_per_step,
         )
@@ -263,7 +270,13 @@ class Router:
         try:
             while not self._stop.wait(self.poll_interval_ns / 1_000_000_000):
                 for index, replica in enumerate(self.replicas):
-                    snapshot, sent_ns = self._poll(replica)
+                    try:
+                        snapshot, sent_ns = self._poll(replica)
+                    except grpc.RpcError as error:
+                        if error.code() != grpc.StatusCode.DEADLINE_EXCEEDED:
+                            raise
+                        self.poll_timeouts[index] += 1
+                        continue
                     self.apply_snapshot(index, snapshot, sent_ns)
         except Exception as error:
             # stop() reports it; until then the views stay at their last snapshot.

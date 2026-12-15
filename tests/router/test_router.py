@@ -4,6 +4,8 @@ import random
 from threading import Event
 import unittest
 
+import grpc
+
 from src.router.router import Replica, ReplicaPicker, ReplicaView, Router
 from src.worker.generated import worker_pb2 as pb
 from src.worker.policy import predicted_wait_ns
@@ -34,6 +36,17 @@ class FakeStub:
         if len(self.snapshots) > 1:
             return self.snapshots.pop(0)
         return self.snapshots[0]
+
+
+class RpcFailure(grpc.RpcError):
+    """A gRPC error with a status code, as a stub raises it."""
+
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
+
+    def code(self):
+        return self.status
 
 
 class Clock:
@@ -310,25 +323,73 @@ class PollingTests(unittest.TestCase):
 
         self.assertEqual(router.view(0).pending_prompt_tokens(), 30)
 
+    def test_a_timed_out_poll_keeps_the_last_snapshot_and_is_counted(self):
+        class SlowOnceStub(FakeStub):
+            """Times out on the thread's first poll and holds its second until released."""
+
+            def __init__(self, *snapshots):
+                super().__init__(*snapshots)
+                self.second_poll_started = Event()
+                self.release = Event()
+
+            def GetWorkerState(self, request, timeout):
+                if len(self.requests) == 1:
+                    self.requests.append(request)
+                    raise RpcFailure(grpc.StatusCode.DEADLINE_EXCEEDED)
+                if len(self.requests) == 2:
+                    self.second_poll_started.set()
+                    self.release.wait(timeout=5)
+                return super().GetWorkerState(request, timeout)
+
+        slow = SlowOnceStub(snapshot(state_seq=1, pending=10), snapshot(state_seq=2, pending=20))
+        other = FakeStub(snapshot(state_seq=1, pending=5), snapshot(state_seq=2, pending=6))
+        router = Router(
+            [Replica("worker-0", 1, slow), Replica("worker-1", 1, other)],
+            "least_pending", "none", poll_interval_ns=1_000_000,
+            gateway_session="router-1", rng=random.Random(0),
+        )
+        router.start()
+
+        # The thread's first round is over: worker-0 timed out, worker-1 answered.
+        self.assertTrue(slow.second_poll_started.wait(timeout=5))
+        self.assertEqual(router.poll_timeouts, [1, 0])
+        self.assertEqual(router.view(0).pending_prompt_tokens(), 10)
+        self.assertEqual(router.view(1).pending_prompt_tokens(), 6)
+
+        slow.release.set()
+        router.stop()
+
+        self.assertEqual(router.poll_timeouts, [1, 0])
+        self.assertEqual(router.view(0).pending_prompt_tokens(), 20)
+
     def test_stop_reports_a_failed_poll(self):
         class FailingStub(FakeStub):
+            def __init__(self, error, *snapshots):
+                super().__init__(*snapshots)
+                self.error = error
+
             def GetWorkerState(self, request, timeout):
                 if self.requests:
                     self.polled.set()
-                    raise ConnectionError("replica gone")
+                    raise self.error
                 return super().GetWorkerState(request, timeout)
 
-        stub = FailingStub(snapshot())
-        router = Router(
-            [Replica("worker-0", 1, stub)], "round_robin", "none",
-            poll_interval_ns=1_000_000, gateway_session="router-1", rng=random.Random(0),
-        )
-        router.start()
-        stub.polled.clear()
-        self.assertTrue(stub.polled.wait(timeout=5))
+        for error in (ConnectionError("replica gone"), RpcFailure(grpc.StatusCode.UNAVAILABLE)):
+            with self.subTest(error=error):
+                stub = FailingStub(error, snapshot())
+                router = Router(
+                    [Replica("worker-0", 1, stub)], "round_robin", "none",
+                    poll_interval_ns=1_000_000, gateway_session="router-1",
+                    rng=random.Random(0),
+                )
+                router.start()
+                stub.polled.clear()
+                self.assertTrue(stub.polled.wait(timeout=5))
 
-        with self.assertRaises(RuntimeError):
-            router.stop()
+                with self.assertRaises(RuntimeError) as raised:
+                    router.stop()
+                self.assertIs(raised.exception.__cause__, error)
+                self.assertEqual(router.poll_timeouts, [0])
 
 
 if __name__ == "__main__":
