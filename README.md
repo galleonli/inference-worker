@@ -406,6 +406,10 @@ strategies are within 1.3% of each other; with 1 s or 5 s polls and no
 accounting goodput drops by up to 53%, and counting the router's own sends
 (time or seq) removes that loss. The multi-replica simulator predicted the
 mean within 2.2% but missed two stale-view runs by 22% and 35%.
+Round 5 used 600 s trace windows instead of 2400 s;
+`bench/results/2026-12-15-4xrtx4090-round5b/` repeats it with 2400 s windows.
+The same four criteria pass, and the simulator's prediction still fails
+(mean error 3.4%, two runs off by about 15%).
 
 ## License
 
