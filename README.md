@@ -1,7 +1,7 @@
 # inference-worker
 
 A model-serving worker that makes its admission decisions explicit and its load
-observable. The name is a working title.
+observable.
 
 A worker is one process that owns one model executor. It decides whether to
 accept each request, keeps accepted requests in a bounded queue, runs up to a
@@ -9,6 +9,46 @@ fixed number of them at once, and reports its load to callers. This repository
 contains the worker, its gRPC interface, an open-loop replay client for
 measuring it, and a script that compares admission policies on arrivals taken
 from a real LLM serving trace.
+
+## Results
+
+SLO goodput is the number of requests per second that finish on time: the
+first token within 2 s (TTFT) and the later tokens at most 50 ms apart on
+average (TPOT). C is the reference arrival rate set for each segment of the
+arrival trace, so 1.5C replays that segment 1.5 times as fast.
+
+- On one RTX 4090 (vLLM 0.34.0, Qwen2.5-7B-Instruct, BurstGPT arrivals at
+  1.5C), SLO goodput on three trace segments was 12.52, 4.60 and 12.09 req/s
+  with the default engine, 19.41, 13.09 and 29.29 with only the engine's
+  per-step token budget changed, and 20.64, 16.24 and 36.01 with the
+  calibrated token-budget admission added. That is 1.6 to 3.5 times the
+  default engine, most of it from the per-step budget.
+  ([round 3](bench/results/2026-12-01-rtx4090-round3/))
+- An engine step's time is set mostly by the prompt tokens it processes.
+  With one request generating, a step without prompt tokens took 15.9 ms and
+  one with 1536 prompt tokens took 142.8 ms; from 1 to 128 requests
+  generating at once, a step without prompt tokens went only from 15.9 ms to
+  20.0 ms. ([round 4](bench/results/2026-12-14-rtx4090-round4/))
+- With four replicas behind the router, using load snapshots 1 s or 5 s old
+  and not counting the router's own sends lowered SLO goodput by 17.9% to
+  53.0%. Counting them brought it within 1.0% of polling every 50 ms.
+  Counting by time and by sequence number differed by at most 0.7%, so on
+  one machine the sequence rule gave no measurable benefit.
+  ([round 5b](bench/results/2026-12-15-4xrtx4090-round5b/))
+- The simulator predicted SLO goodput within 3.2% for the per-step budget
+  B* with admission, and was off by up to 38.4% for the default engine and
+  for twice the budget. ([round 4](bench/results/2026-12-14-rtx4090-round4/))
+
+All of this is one model on one GPU type in one machine, and no two prompts
+share a prefix, so prefix caching never helps.
+
+![SLO goodput: one GPU with and without the per-step budget and admission
+control, and four GPUs with 5 s load polls under each way of counting the
+router's own sends](docs/figures/results.png)
+
+The figure is drawn by `bench/plot_results.py` from the two result tables it
+names; the right panel uses 40-minute trace segments, the left 10-minute
+ones.
 
 ## What the worker does
 
@@ -381,35 +421,17 @@ accounting rules.
 
 ## Status
 
-The worker runs either the synthetic executor or `llm-v1` requests against
-`vllm serve`, with a configurable number of execution slots and four
-admission policies. The comparison script replays BurstGPT arrivals under
-each of them. `bench/results/2026-11-30-rtx4090/` holds one round of
-measurements with Qwen2.5-7B-Instruct on an RTX 4090. It covers the
-calibration, the worker's overhead, and the comparison of sixteen
-configurations on three trace windows, with its limits stated there.
-`bench/results/2026-12-01-rtx4090-round2/` holds the second round: the engine
-step model, a token budget per step derived from it, and the token-budget
-policy, with predictions written before the runs and checked against them.
-`bench/results/2026-12-01-rtx4090-round3/` holds the third: the token-budget
-policy with online calibration, a capacity sweep from 0.6C to 1.5C, and the
-log of every prediction. Most of the gain over the default engine comes from
-the engine's token budget per step; admission adds to it under overload.
-`bench/results/2026-12-14-rtx4090-round4/` holds the fourth: engine steps
-measured directly, a five-parameter cost model fitted to them, and a
-same-machine check of the simulator's predictions, written and committed
-before the runs. Three of the four criteria failed; the README there says where
-the model is wrong.
-`bench/results/2026-12-15-4xrtx4090-round5/` holds the fifth: four replicas
-on one machine behind the router. With fresh load information the four
-strategies are within 1.3% of each other; with 1 s or 5 s polls and no
-accounting goodput drops by up to 53%, and counting the router's own sends
-(time or seq) removes that loss. The multi-replica simulator predicted the
-mean within 2.2% but missed two stale-view runs by 22% and 35%.
-Round 5 used 600 s trace windows instead of 2400 s;
-`bench/results/2026-12-15-4xrtx4090-round5b/` repeats it with 2400 s windows.
-The same four criteria pass, and the simulator's prediction still fails
-(mean error 3.4%, two runs off by about 15%).
+Each round's directory under `bench/results/` has its own README with the
+criteria written before the runs, the verdicts and what is not explained.
+
+| round | what was measured | result |
+|---|---|---|
+| [1](bench/results/2026-11-30-rtx4090/) | calibration, the worker's overhead, and sixteen admission configurations on three trace segments, one RTX 4090 | up to 0.8C every configuration is the same; above 1.0C most misses on two segments are TPOT misses, which a first-token deadline does not act on |
+| [2](bench/results/2026-12-01-rtx4090-round2/) | the engine step model, a per-step token budget B* derived from it, and the token-budget policy, with predictions written before the runs | with B* no success went over the TPOT SLO on those two segments at 1.2C, and the best B* configuration reached 2.0 to 4.5 times the default engine; three of four criteria passed |
+| [3](bench/results/2026-12-01-rtx4090-round3/) | token-budget admission with online calibration, a capacity sweep from 0.6C to 1.5C | 1.6 to 3.5 times the default engine's SLO goodput at 1.5C, most of it from the per-step budget |
+| [4](bench/results/2026-12-14-rtx4090-round4/) | engine steps measured directly, a five-parameter cost model, the simulator checked against same-machine runs | three of four criteria failed; the simulator is within 3.2% only for B* with admission |
+| [5](bench/results/2026-12-15-4xrtx4090-round5/) | four replicas behind the router: four strategies, stale load views, three accounting modes; 600 s trace segments | R1 to R4 pass, R5 (simulator) fails; the segments were shorter than the brief's 2400 s |
+| [5b](bench/results/2026-12-15-4xrtx4090-round5b/) | round 5 again with 2400 s segments | R1 to R4 pass, R5 fails (mean error 3.4%, two runs off by about 15%) |
 
 ## License
 
