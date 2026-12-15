@@ -1,0 +1,103 @@
+{
+  "mode": "routed",
+  "replicas": [
+    {
+      "worker_id": "worker-0",
+      "address": "127.0.0.1:50061"
+    },
+    {
+      "worker_id": "worker-1",
+      "address": "127.0.0.1:50062"
+    },
+    {
+      "worker_id": "worker-2",
+      "address": "127.0.0.1:50063"
+    },
+    {
+      "worker_id": "worker-3",
+      "address": "127.0.0.1:50064"
+    }
+  ],
+  "worker_session": 47,
+  "run_id": "bf8978af-ec8f-4509-8ad2-defb8b8bf334",
+  "strategy": "round_robin",
+  "accounting": "seq",
+  "poll_interval_ms": 50,
+  "seed": 1,
+  "workload": {
+    "artifact_id": "llm-v1",
+    "source": "BurstGPT",
+    "trace_start_s": 5153555.744599594,
+    "trace_duration_s": 2400.0,
+    "rate_per_second": 104,
+    "count": 3286,
+    "window_ns": 31596153847,
+    "ttft_slo_ns": 2000000000,
+    "tpot_slo_ns": 50000000,
+    "timeout_ns": 300000000000,
+    "max_model_len": 32768,
+    "failed_request_count": 5,
+    "adjusted_token_count": 0
+  },
+  "summary": {
+    "request_count": 3286,
+    "measurement_window_ns": 31596153847,
+    "status_counts": {
+      "success": 3281,
+      "rejected": 5
+    },
+    "rejection_reasons": {
+      "DEADLINE_INFEASIBLE": 5
+    },
+    "goodput_per_second": 103.84175288827204,
+    "rejection_rate": 0.0015216068167985392,
+    "timeout_rate": 0.0,
+    "p95_success_latency_ms": 1477.007126,
+    "p99_success_latency_ms": 6652.489327,
+    "max_send_lag_ms": 29.114314,
+    "receipt_count": 3281,
+    "request_bytes": 646351,
+    "response_bytes": 1437110,
+    "snapshot_count": 0,
+    "snapshot_error_count": 0,
+    "snapshot_request_bytes": 0,
+    "snapshot_response_bytes": 0,
+    "max_sampled_queued_count": null,
+    "slo_met_count": 3281,
+    "slo_met_share": 0.9984783931832014,
+    "slo_goodput_per_second": 103.84175288827204,
+    "slo_token_goodput_per_second": 23539.447351773746,
+    "p50_ttft_ms": 564.497356,
+    "p50_tpot_ms": 37.668297333333335,
+    "p95_ttft_ms": 1198.125224,
+    "p95_tpot_ms": 39.5789915,
+    "p99_ttft_ms": 1369.112107,
+    "p99_tpot_ms": 40.04393183333334,
+    "output_token_mismatch_count": 0,
+    "replica_request_counts": [
+      822,
+      822,
+      821,
+      821
+    ],
+    "replica_slo_goodput_per_second": [
+      26.015824710197993,
+      25.857577601255183,
+      25.984175288409432,
+      25.984175288409432
+    ],
+    "replica_accepted_prompt_tokens": [
+      173927,
+      176419,
+      175580,
+      176545
+    ],
+    "prompt_token_imbalance": 1.0052799332641489,
+    "p50_send_lateness_ms": 0.84267,
+    "p99_send_lateness_ms": 2.40872,
+    "p50_decision_us": 4.491,
+    "p99_decision_us": 12.529,
+    "max_decision_us": 409.373
+  },
+  "workload_sha256": "02983c3e6727918b8771adb1e102238d5f63f5dea43a88f57508e284c0de2f0f"
+}

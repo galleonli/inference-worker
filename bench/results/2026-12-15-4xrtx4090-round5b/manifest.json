@@ -1,0 +1,155 @@
+{
+  "window_duration_s": 2400.0,
+  "machine": {
+    "provider": "vast.ai, on-demand, verified",
+    "instance_id": 65917427,
+    "offer_id": 52376626,
+    "location": "Romania",
+    "price_usd_per_hour": {
+      "gpu": 2.352,
+      "storage": 0.1667
+    },
+    "bandwidth_price_usd_per_gb": {
+      "down": 0.0052
+    },
+    "created_utc": "2026-12-14T23:41:57Z",
+    "destroyed_utc": "2026-12-15T00:56:00Z",
+    "billed_usd": {
+      "gpu": 2.758,
+      "storage": 0.206,
+      "download": 0.069,
+      "upload": 0.001,
+      "total": 3.034
+    },
+    "gpus": [
+      {
+        "index": 0,
+        "name": "NVIDIA GeForce RTX 4090",
+        "memory_mib": 24564,
+        "pci_bus_id": "00000000:01:00.0"
+      },
+      {
+        "index": 1,
+        "name": "NVIDIA GeForce RTX 4090",
+        "memory_mib": 24564,
+        "pci_bus_id": "00000000:41:00.0"
+      },
+      {
+        "index": 2,
+        "name": "NVIDIA GeForce RTX 4090",
+        "memory_mib": 24564,
+        "pci_bus_id": "00000000:81:00.0"
+      },
+      {
+        "index": 3,
+        "name": "NVIDIA GeForce RTX 4090",
+        "memory_mib": 24564,
+        "pci_bus_id": "00000000:C1:00.0"
+      }
+    ],
+    "nvidia_driver": "580.178.04 (all four GPUs)",
+    "cpu": "AMD Eng Sample: 100-000000894-04, 192 logical CPUs",
+    "cpu_cores_container_quota": 184.32,
+    "disk_gb": 120
+  },
+  "first_machine": {
+    "why_abandoned": "polls of busy workers exceeded the router's 1 s deadline; see first-machine/README.md",
+    "instance_id": 65914148,
+    "offer_id": 51746797,
+    "location": "Taiwan",
+    "price_usd_per_hour": {
+      "gpu": 1.76,
+      "storage": 0.0222
+    },
+    "created_utc": "2026-12-14T23:14:07Z",
+    "destroyed_utc": "2026-12-14T23:41:57Z",
+    "billed_usd": {
+      "gpu": 0.605,
+      "storage": 0.01,
+      "download": 0.035,
+      "upload": 0.001,
+      "total": 0.651
+    },
+    "nvidia_driver": "595.91.07",
+    "cpu": "Intel Xeon Platinum 8352V @ 2.10GHz, 144 logical CPUs",
+    "cpu_cores_container_quota": 69.12,
+    "b_star": 330,
+    "predictions_commit": "8a1459728c3e00b3ba869e252e2c40fcf9207400"
+  },
+  "billed_usd_total": 3.685,
+  "software": {
+    "image": "vllm/vllm-openai:v0.34.0",
+    "vllm": "0.34.0",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.22.2",
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "code_commit": "c35896b (later commits add only results)",
+    "code_transfer": "rsync of the working tree without .git; no credentials on the machine"
+  },
+  "step_model": {
+    "file": "step-model/step_model.json",
+    "measured_on": "GPU 0 alone, engine with default flags, bench.step_model",
+    "step_base_ns": 15208714.08,
+    "ns_per_decoding_sequence": 60172.5,
+    "ns_per_prefill_token": 93332.54,
+    "decode_fit_mape": 0.0463,
+    "prefill_fit_mape": 0.0454,
+    "tokens_per_step": 319
+  },
+  "b_star": {
+    "value": 319,
+    "rule": "floor((0.9 * 50 ms - step_base) / max(per decoding sequence, per prefill token)), from step_model.json",
+    "validation": "bench.calibrate on seed 114, --levels 64 128, GPU 0 with --max-num-batched-tokens 319: see validate-b319/validate.log; p99 TPOT 44.4 ms at 128",
+    "corrected": false,
+    "used_by": "all four engines (--max-num-batched-tokens 319, --max-num-seqs default 256) and every worker's --tokens-per-step"
+  },
+  "predictions": {
+    "file": "predictions/predictions.csv",
+    "simulator": "bench.sim.routed, 4 replicas",
+    "engine_cost": "bench/results/2026-12-14-rtx4090-round4/engine-cost/engine_cost.json",
+    "commit": "d0eea662d5636391857e0cd6264fc1a6f6b9bba2",
+    "committed_utc": "2026-12-14T23:52:28Z",
+    "formal_runs_started_utc": "2026-12-14T23:52:57Z"
+  },
+  "formal_runs": {
+    "count": 54,
+    "seeds": [
+      21,
+      24,
+      52
+    ],
+    "rates_req_per_s": {
+      "21": [
+        114,
+        144
+      ],
+      "24": [
+        62.4,
+        81.6
+      ],
+      "52": [
+        83.2,
+        104
+      ]
+    },
+    "requests_per_window": {
+      "21": 7605,
+      "24": 4270,
+      "52": 3286
+    },
+    "ttft_slo_ms": 2000,
+    "tpot_slo_ms": 50,
+    "worker": {
+      "policy": "token-budget",
+      "calibrate": true,
+      "slots": 256,
+      "queue_capacity": 64,
+      "tokens_per_step": 319,
+      "restarted_for_every_run": true
+    },
+    "client": "bench.multi.replay, one process on the same machine as the engines",
+    "router_seed": "the run's repeat index (0, 1 or 2)",
+    "started_utc": "2026-12-14T23:52:57Z",
+    "finished_utc": "2026-12-15T00:55:41Z"
+  }
+}

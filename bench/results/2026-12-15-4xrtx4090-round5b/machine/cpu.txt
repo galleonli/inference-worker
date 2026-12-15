@@ -1,0 +1,4 @@
+CPU(s):                                  192
+Model name:                              AMD Eng Sample: 100-000000894-04
+CPU(s) scaling MHz:                      41%
+18432000 100000
