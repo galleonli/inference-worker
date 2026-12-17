@@ -1,0 +1,3 @@
+{"concurrency": 64, "measured": 100, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 84.629945, "p99_ttft_ms": 384.221324, "p50_tpot_ms": 26.531098927927925, "p99_tpot_ms": 30.10536494117647}
+{"concurrency": 128, "measured": 100, "errors": 0, "output_token_mismatches": 0, "p50_ttft_ms": 180.626178, "p99_ttft_ms": 2104.942955, "p50_tpot_ms": 40.511226640287774, "p99_tpot_ms": 43.47341017647059}
+slots=128 fit={"prefill_ns_per_prompt_token": 110762.42938073775, "prefill_base_ns": 473897783.1402033, "ns_per_output_token": 40151818.54472762, "ttft_mape": 1.8413454700138383, "slot_time_mape": 0.10605695570970991}

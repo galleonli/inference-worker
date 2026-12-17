@@ -1,0 +1,6 @@
+CPU(s):                                  256
+Model name:                              AMD EPYC 9554 64-Core Emb Processor
+CPU(s) scaling MHz:                      58%
+CPU max MHz:                             3764.2019
+CPU min MHz:                             1500.0000
+12288000 100000
