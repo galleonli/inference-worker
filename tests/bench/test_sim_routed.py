@@ -1,4 +1,4 @@
-"""The multi-replica simulator: one replica, the accounting rules, and its output."""
+"""The multi-replica simulator: one replica, the accounting rules, bypass, and its output."""
 
 import csv
 import json
@@ -120,9 +120,13 @@ class AccountingTests(unittest.TestCase):
         # goes to the other, and either finishes in its first step or is
         # rejected (200,000 tokens are predicted to take over 2 s). No poll
         # comes before request-2, so only request-0's result can take it off
-        # the account; then request-2 joins it, at 0 against 500.
-        for prompt_tokens in (1_000, 200_000):
-            with self.subTest(prompt_tokens=prompt_tokens):
+        # the account; then request-2 joins it, at 0 against 500. local_count
+        # sees the same: one request in flight against none.
+        for (strategy, accounting), prompt_tokens in [
+            (pair, tokens) for pair in (("least_pending", "seq"), ("local_count", "none"))
+            for tokens in (1_000, 200_000)
+        ]:
+            with self.subTest(strategy=strategy, prompt_tokens=prompt_tokens):
                 window = workload(
                     request(1, MS // 2, prompt_tokens=500, output_tokens=1_000),
                     request(0, 1 * MS, prompt_tokens=prompt_tokens, output_tokens=1),
@@ -130,7 +134,7 @@ class AccountingTests(unittest.TestCase):
                 )
 
                 results = simulate_routed(
-                    window, COST, ENGINE, WORKER, 2, "least_pending", "seq", SECOND, seed=0,
+                    window, COST, ENGINE, WORKER, 2, strategy, accounting, SECOND, seed=0,
                 )
 
                 held, ended, later = (result["replica"] for result in results)
@@ -148,6 +152,32 @@ class AccountingTests(unittest.TestCase):
         ]
 
         self.assertEqual(runs[0], runs[1])
+
+
+class BypassTests(unittest.TestCase):
+    def test_bypassed_requests_go_to_replica_0_unseen_by_the_router(self):
+        # Arrivals every 100 ms over a 4 s window: 10 to 29 arrive from 1 s to 3 s.
+        window = workload(
+            *(request(index, index * 100 * MS) for index in range(40)), window_ns=4 * SECOND,
+        )
+
+        result = report(window, COST, ENGINE, WORKER, 2, "round_robin", "none", 50, 0, bypass=1.0)
+
+        chosen = [row["replica"] for row in result["results"]]
+        # Round robin goes on where it left off after the bypassed stretch.
+        self.assertEqual(chosen, [0, 1] * 5 + [0] * 20 + [0, 1] * 5)
+        self.assertEqual(
+            [row["bypassed"] for row in result["results"]], [False] * 10 + [True] * 20 + [False] * 10,
+        )
+        self.assertEqual(result["summary"]["bypassed_request_count"], 20)
+        self.assertEqual(result["summary"]["bypassed_slo_rate"], 1.0)
+        self.assertEqual(result["summary"]["routed_slo_rate"], 1.0)
+
+    def test_no_bypass_flags_no_request(self):
+        result = report(busy_workload(), COST, ENGINE, WORKER, 2, "local_count", "none", 50, 0)
+
+        self.assertFalse(any(row["bypassed"] for row in result["results"]))
+        self.assertIsNone(result["summary"]["bypassed_slo_rate"])
 
 
 class OutputTests(unittest.TestCase):
@@ -192,7 +222,7 @@ class OutputTests(unittest.TestCase):
                 timings = list(csv.DictReader(file))
 
         self.assertEqual(written["summary"]["replica_request_counts"], [2, 1])
-        self.assertEqual(list(timings[0])[-2:], list(EXTRA_REQUEST_FIELDS))
+        self.assertEqual(list(timings[0])[-3:], list(EXTRA_REQUEST_FIELDS))
         self.assertEqual([row["replica"] for row in timings], ["0", "1", "0"])
 
 

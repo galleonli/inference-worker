@@ -15,6 +15,8 @@ The simulation does what the Router's polling thread and the replay client do:
   reaches the view at once.
 - When a request ends, as a success, a failure or a timeout, its result
   reaches the view at once.
+- With bypass, the requests bench/multi/replay.py's bypassed_request_ids()
+  picks go to replica 0's worker at their arrival, and no view hears of them.
 
 So nothing here takes time between the router and the workers: no network,
 no decision time, no polling time. Under time accounting a send is dropped by
@@ -40,7 +42,7 @@ import math
 from pathlib import Path
 import random
 
-from bench.multi.replay import EXTRA_REQUEST_FIELDS, summarize_replicas
+from bench.multi.replay import EXTRA_REQUEST_FIELDS, bypassed_request_ids, summarize_replicas
 from bench.sim.engine_cost import EngineCost
 from bench.sim.replay import EngineConfig, SimulatedReplica, TokenBudgetWorker, empty_result
 from bench.synthetic.compare_policies import write_request_timings
@@ -52,15 +54,20 @@ from src.worker.step_model import StepModel
 def simulate_routed(
     workload: dict, cost: EngineCost, engine_config: EngineConfig, worker: TokenBudgetWorker,
     replica_count: int, strategy: str, accounting: str, poll_interval_ns: int, seed: int,
+    bypassed: set[str] = frozenset(),
 ) -> list[dict]:
     """Replay workload across replica_count replicas and return its per-request results.
 
     Every replica runs engine_config with worker in front. The picker
     predicts with worker's step model and tokens per step, and draws from
-    random.Random(seed). Each result has the replica it was sent to.
+    random.Random(seed). The requests in bypassed go to replica 0 unrouted.
+    Each result has the replica it was sent to and whether it was bypassed.
     """
     results = {
-        request["request_id"]: {**empty_result(request), "replica": None, "send_lateness_ms": 0.0}
+        request["request_id"]: {
+            **empty_result(request), "replica": None,
+            "bypassed": request["request_id"] in bypassed, "send_lateness_ms": 0.0,
+        }
         for request in workload["requests"]
     }
     by_id = {request["request_id"]: request for request in workload["requests"]}
@@ -89,7 +96,10 @@ def simulate_routed(
                 view.apply_snapshot(replica.worker.snapshot(), next_poll_ns)
             next_poll_ns += poll_interval_ns
         elif arrival is not None and arrival_ns <= step_ns:
-            _route(arrival, picker, replicas, views, results)
+            if results[arrival["request_id"]]["bypassed"]:
+                _admit(arrival, replicas[0], 0, results)
+            else:
+                _route(arrival, picker, replicas, views, results)
             arrival = next(arrivals, None)
         else:
             replicas[stepping].step()
@@ -103,30 +113,36 @@ def _route(request, picker, replicas, views, results) -> None:
     index = picker.pick(views, request["prompt_tokens"])
     view = views[index]
     view.record_send(request_id, request["prompt_tokens"], request["arrival_ns"])
-    results[request_id]["replica"] = index
-    admission_seq = replicas[index].worker.arrive(request)
-    if admission_seq is None:
-        results[request_id]["admission_status"] = "rejected"
-    else:
-        results[request_id]["admission_status"] = "accepted"
+    admission_seq = _admit(request, replicas[index], index, results)
+    if admission_seq is not None:
         view.record_receipt(request_id, admission_seq)
     _drop_ended(view, results)
 
 
+def _admit(request, replica, index, results) -> int | None:
+    """Hand a request to replica, which is replicas[index]; return its admission_seq, or None if rejected."""
+    result = results[request["request_id"]]
+    result["replica"] = index
+    admission_seq = replica.worker.arrive(request)
+    result["admission_status"] = "rejected" if admission_seq is None else "accepted"
+    return admission_seq
+
+
 def _drop_ended(view: ReplicaView, results: dict) -> None:
-    """Report to view every send on its account whose request has ended."""
-    for request_id in [key for key in view.sends if results[key]["status"] != "unknown"]:
+    """Report to view every send in flight whose request has ended."""
+    for request_id in [key for key in view.in_flight if results[key]["status"] != "unknown"]:
         view.record_result(request_id)
 
 
 def report(
     workload: dict, cost: EngineCost, engine_config: EngineConfig, worker: TokenBudgetWorker,
     replica_count: int, strategy: str, accounting: str, poll_interval_ms: int, seed: int,
+    bypass: float = 0.0,
 ) -> dict:
     """Simulate one routed run and return its report, shaped as bench/multi/replay.py's."""
     results = simulate_routed(
         workload, cost, engine_config, worker, replica_count, strategy, accounting,
-        poll_interval_ms * 1_000_000, seed,
+        poll_interval_ms * 1_000_000, seed, bypassed_request_ids(workload, bypass),
     )
     summary = summarize(workload, results)
     summary.update(summarize_replicas(workload, results, replica_count, decision_ns=[]))
@@ -137,6 +153,7 @@ def report(
         "accounting": accounting,
         "poll_interval_ms": poll_interval_ms,
         "seed": seed,
+        "bypass": bypass,
         "workload": {key: value for key, value in workload.items() if key != "requests"},
         "summary": summary,
         "results": results,
@@ -154,6 +171,11 @@ def main():
     parser.add_argument("--accounting", choices=ACCOUNTING, required=True)
     parser.add_argument("--poll-interval-ms", type=int, required=True)
     parser.add_argument("--seed", type=int, default=0, help="for p2c draws and tie breaks")
+    parser.add_argument(
+        "--bypass", type=float, default=0.0,
+        help="fraction of the requests arriving from 25%% to 75%% of the window "
+        "that skip the router and go to the first replica",
+    )
     parser.add_argument("--max-num-batched-tokens", type=int, required=True)
     parser.add_argument("--max-num-seqs", type=int, default=256)
     worker = parser.add_argument_group("each replica's token-budget worker")
@@ -167,6 +189,8 @@ def main():
         parser.error("give at least one replica, and two for p2c")
     if args.poll_interval_ms <= 0:
         parser.error("--poll-interval-ms must be positive")
+    if not 0 <= args.bypass <= 1:
+        parser.error("--bypass must be from 0 to 1")
     if min(args.max_num_batched_tokens, args.max_num_seqs, args.slots, args.tokens_per_step) < 1:
         parser.error("engine limits, slots and tokens per step must be positive")
     if args.queue_capacity < 0:
@@ -188,6 +212,7 @@ def main():
             step_model, args.tokens_per_step, args.calibrate, args.slots, args.queue_capacity,
         ),
         args.replicas, args.strategy, args.accounting, args.poll_interval_ms, args.seed,
+        args.bypass,
     )
     result["workload_sha256"] = hashlib.sha256(content).hexdigest()
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

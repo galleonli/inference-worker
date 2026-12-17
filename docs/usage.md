@@ -276,11 +276,21 @@ request straight to that worker:
   --output /tmp/routed.json --request-timings /tmp/routed-requests.csv
 ```
 
-`--strategy` is `round_robin`, `p2c`, `least_pending` or `predicted_wait`
-(which also takes `--step-model` and `--tokens-per-step`), and `--accounting`
-is `none`, `time` or `seq`. The report has the single-worker summary plus
-each replica's request count and SLO goodput, the imbalance of accepted
-prompt tokens across replicas (largest over mean), the p50 and p99 send
-lateness and the router's decision time. The per-request CSV adds the
-`replica` and `send_lateness_ms` columns. [design.md](design.md) explains the
-accounting rules.
+`--strategy` is `round_robin`, `p2c`, `least_pending`, `predicted_wait`
+(which also takes `--step-model` and `--tokens-per-step`) or `local_count`
+(which never polls), and `--accounting` is `none`, `time` or `seq`. The
+report has the single-worker summary plus each replica's request count,
+rejection count and SLO goodput, the imbalance of accepted prompt tokens
+across replicas (largest over mean), the p50 and p99 send lateness, the
+router's decision time, and how many `GetWorkerState` calls the router made,
+per second, with their p50 and p99 time. The per-request CSV adds the
+`replica`, `bypassed` and `send_lateness_ms` columns. [design.md](design.md)
+explains the accounting rules.
+
+`--bypass 0.2` sends part of the traffic around the router, straight to the
+first replica, and the router never learns of it. Only requests arriving
+from 25% up to 75% of the window can be picked: in arrival order, each draws
+once from `random.Random(42)` and skips the router if the draw is below 0.2,
+so every strategy replays the same picks. The summary then gives the SLO
+rate, the share of requests that met both SLOs, separately for the bypassed
+and the routed requests. `bench.sim.routed` takes the same `--bypass`.

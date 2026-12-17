@@ -12,6 +12,13 @@ tokens divided by the mean over replicas; the p50 and p99 of each request's
 send lateness, its actual send time minus its scheduled arrival; the
 p50, p99 and maximum time the Router took per decision; and per replica,
 how many polls the Router dropped because they ran past their deadline.
+
+With --bypass FRACTION, some requests skip the Router and go straight to
+replica 0, as traffic from another source would; the Router never learns of
+them. bypassed_request_ids() picks them, the same ones for every strategy.
+The summary also has the SLO rate of the routed requests and of the
+bypassed ones, each replica's rejection count, and how often and how long
+the Router called GetWorkerState.
 """
 
 import argparse
@@ -36,7 +43,9 @@ from src.worker.step_model import StepModel
 
 
 # Columns the per-request CSV adds to the single-worker ones.
-EXTRA_REQUEST_FIELDS = ("replica", "send_lateness_ms")
+EXTRA_REQUEST_FIELDS = ("replica", "bypassed", "send_lateness_ms")
+# Seeds the draws that pick bypassed requests.
+BYPASS_SEED = 42
 
 
 @dataclass(frozen=True)
@@ -45,20 +54,44 @@ class ReplicaAddress:
     address: str
 
 
-async def send_routed(router, stubs, replicas, request, origin, session, run_id):
-    """Route one request, send it to the chosen worker, and return its result.
+def bypassed_request_ids(workload, fraction) -> set[str]:
+    """Return the IDs of the requests that skip the router.
 
-    The result is send_request's, plus the replica index and send_lateness_ms,
-    which is None for a request whose deadline passed before it was sent.
+    Only requests arriving from 25% up to 75% of window_ns can be picked. In
+    arrival order, each of them draws once from random.Random(BYPASS_SEED)
+    and is picked if the draw is below fraction.
+    """
+    rng = random.Random(BYPASS_SEED)
+    window_ns = workload["window_ns"]
+    return {
+        request["request_id"] for request in workload["requests"]
+        if window_ns <= 4 * request["arrival_ns"] < 3 * window_ns and rng.random() < fraction
+    }
+
+
+async def send_routed(router, stubs, replicas, request, origin, session, run_id, bypassed):
+    """Send one request and return its result.
+
+    A routed request goes where the router chooses, and the router hears of
+    its receipt and result. A bypassed one goes to replica 0 and the router
+    never hears of it. The result is send_request's, plus the replica index,
+    bypassed, and send_lateness_ms, which is None for a request whose
+    deadline passed before it was sent.
     """
     request_id = request["request_id"]
-    index = router.choose(request_id, request["prompt_tokens"])
+    if bypassed:
+        index, on_receipt = 0, None
+    else:
+        index = router.choose(request_id, request["prompt_tokens"])
+        on_receipt = lambda admission_seq: router.record_receipt(index, request_id, admission_seq)
     result = await send_request(
         stubs[index], request, origin, replicas[index].worker_id, session, run_id, LLM,
-        on_receipt=lambda admission_seq: router.record_receipt(index, request_id, admission_seq),
+        on_receipt=on_receipt,
     )
-    router.record_result(index, request_id)
+    if not bypassed:
+        router.record_result(index, request_id)
     result["replica"] = index
+    result["bypassed"] = bypassed
     result["send_lateness_ms"] = None
     if result["sent_ns"] is not None:
         result["send_lateness_ms"] = (result["sent_ns"] - result["arrival_ns"]) / 1_000_000
@@ -66,17 +99,30 @@ async def send_routed(router, stubs, replicas, request, origin, session, run_id)
 
 
 def summarize_replicas(workload, results, replica_count, decision_ns):
-    """Return the per-replica, imbalance, send lateness and decision time fields."""
+    """Return the per-replica, bypass, imbalance, send lateness and decision time fields.
+
+    An SLO rate is the share of requests that met both SLOs; a rejected
+    request did not. bypassed_slo_rate is None in a run without bypass.
+    """
     window_s = workload["window_ns"] / 1_000_000_000
     request_counts = [0] * replica_count
+    rejected_counts = [0] * replica_count
     met_counts = [0] * replica_count
     accepted_prompt_tokens = [0] * replica_count
+    # Indexed by bypassed: [routed, bypassed].
+    group_counts = [0, 0]
+    group_met = [0, 0]
     for result in results:
         index = result["replica"]
+        met = meets_slos(workload, result)
         request_counts[index] += 1
-        met_counts[index] += meets_slos(workload, result)
+        met_counts[index] += met
+        group_counts[result["bypassed"]] += 1
+        group_met[result["bypassed"]] += met
         if result["admission_status"] == "accepted":
             accepted_prompt_tokens[index] += result["prompt_tokens"]
+        elif result["admission_status"] == "rejected":
+            rejected_counts[index] += 1
     mean_tokens = sum(accepted_prompt_tokens) / replica_count
     lateness_ms = sorted(
         result["send_lateness_ms"] for result in results if result["send_lateness_ms"] is not None
@@ -84,7 +130,11 @@ def summarize_replicas(workload, results, replica_count, decision_ns):
     decision_us = sorted(duration / 1_000 for duration in decision_ns)
     return {
         "replica_request_counts": request_counts,
+        "replica_rejected_counts": rejected_counts,
         "replica_slo_goodput_per_second": [count / window_s for count in met_counts],
+        "bypassed_request_count": group_counts[True],
+        "routed_slo_rate": group_met[False] / group_counts[False] if group_counts[False] else None,
+        "bypassed_slo_rate": group_met[True] / group_counts[True] if group_counts[True] else None,
         "replica_accepted_prompt_tokens": accepted_prompt_tokens,
         "prompt_token_imbalance": (
             max(accepted_prompt_tokens) / mean_tokens if mean_tokens > 0 else None
@@ -97,11 +147,27 @@ def summarize_replicas(workload, results, replica_count, decision_ns):
     }
 
 
+def summarize_polls(poll_ns, elapsed_ns):
+    """Return the router's GetWorkerState call count, calls per second, and p50 and p99 time.
+
+    elapsed_ns runs from the router's start to its stop.
+    """
+    poll_ms = sorted(duration / 1_000_000 for duration in poll_ns)
+    return {
+        "get_worker_state_calls": len(poll_ms),
+        "get_worker_state_per_second": len(poll_ms) / (elapsed_ns / 1_000_000_000),
+        "p50_get_worker_state_ms": nearest_rank(poll_ms, 0.5),
+        "p99_get_worker_state_ms": nearest_rank(poll_ms, 0.99),
+    }
+
+
 async def replay(
     workload, replicas: list[ReplicaAddress], session, strategy, accounting,
-    poll_interval_ms, seed, *, step_model=None, tokens_per_step=None,
+    poll_interval_ms, seed, *, bypass=0.0, step_model=None, tokens_per_step=None,
 ):
     """Replay workload across replicas and return the report.
+
+    bypass is the fraction of the middle half's requests that skip the router.
 
     The arguments are checked by the caller: an llm-v1 workload, at least two
     replicas, and step_model and tokens_per_step with predicted_wait.
@@ -123,6 +189,8 @@ async def replay(
             step_model=step_model, tokens_per_step=tokens_per_step,
         )
         stubs = [rpc.WorkerServiceStub(channel) for channel in send_channels]
+        bypassed = bypassed_request_ids(workload, bypass)
+        started_ns = monotonic_ns()
         router.start()
         origin = monotonic_ns()
         tasks = []
@@ -134,6 +202,7 @@ async def replay(
                 # Waiting for replies here would change the offered arrival schedule.
                 tasks.append(asyncio.create_task(send_routed(
                     router, stubs, replicas, request, origin, session, run_id,
+                    request["request_id"] in bypassed,
                 )))
             results = await asyncio.gather(*tasks)
         finally:
@@ -141,6 +210,7 @@ async def replay(
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             router.stop()
+            elapsed_ns = monotonic_ns() - started_ns
     finally:
         for channel in send_channels:
             await channel.close()
@@ -149,6 +219,7 @@ async def replay(
     summary = summarize(workload, results)
     summary.update(summarize_replicas(workload, results, len(replicas), router.decision_ns))
     summary["replica_poll_timeouts"] = router.poll_timeouts
+    summary.update(summarize_polls(router.poll_ns, elapsed_ns))
     return {
         "mode": "routed",
         "replicas": [{"worker_id": r.worker_id, "address": r.address} for r in replicas],
@@ -158,6 +229,7 @@ async def replay(
         "accounting": accounting,
         "poll_interval_ms": poll_interval_ms,
         "seed": seed,
+        "bypass": bypass,
         "workload": {key: value for key, value in workload.items() if key != "requests"},
         "summary": summary,
         "results": results,
@@ -185,6 +257,11 @@ def main():
     parser.add_argument("--accounting", choices=ACCOUNTING, required=True)
     parser.add_argument("--poll-interval-ms", type=int, required=True)
     parser.add_argument("--seed", type=int, default=0, help="for p2c draws and tie breaks")
+    parser.add_argument(
+        "--bypass", type=float, default=0.0,
+        help="fraction of the requests arriving from 25%% to 75%% of the window "
+        "that skip the router and go to the first replica",
+    )
     parser.add_argument("--step-model", type=Path, help="JSON file; required with predicted_wait")
     parser.add_argument("--tokens-per-step", type=int, help="required with predicted_wait")
     args = parser.parse_args()
@@ -194,6 +271,8 @@ def main():
         parser.error("--session must be positive")
     if args.poll_interval_ms <= 0:
         parser.error("--poll-interval-ms must be positive")
+    if not 0 <= args.bypass <= 1:
+        parser.error("--bypass must be from 0 to 1")
     predicted = args.strategy == "predicted_wait"
     if predicted != (args.step_model is not None) or predicted != (args.tokens_per_step is not None):
         parser.error("--step-model and --tokens-per-step go with --strategy predicted_wait")
@@ -211,7 +290,7 @@ def main():
     try:
         report = asyncio.run(replay(
             workload, args.replica, args.session, args.strategy, args.accounting,
-            args.poll_interval_ms, args.seed,
+            args.poll_interval_ms, args.seed, bypass=args.bypass,
             step_model=step_model, tokens_per_step=args.tokens_per_step,
         ))
     except asyncio.TimeoutError:
