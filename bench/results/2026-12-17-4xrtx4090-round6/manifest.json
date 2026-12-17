@@ -1,0 +1,104 @@
+{
+  "window_duration_s": 2400.0,
+  "machine": {
+    "provider": "vast.ai, on-demand, verified",
+    "instance_id": 66344668,
+    "offer_id": 29761289,
+    "location": "Quebec, Canada",
+    "price_usd_per_hour": {
+      "total": 1.964
+    },
+    "created_utc": "2026-12-17T03:37:28Z",
+    "destroyed_utc": "2026-12-17T04:50:35Z",
+    "billed_usd": {
+      "gpu": 2.19,
+      "storage": 0.054,
+      "download": 0.178,
+      "upload": 0.005,
+      "total": 2.427
+    },
+    "gpus": "see machine/gpus.csv: four RTX 4090, 24564 MiB each",
+    "nvidia_driver": "580.178.04 (all four GPUs)",
+    "cpu": "AMD EPYC 9554 64-Core Emb Processor, 256 logical CPUs",
+    "cpu_cores_container_quota": 122.88,
+    "disk_gb": 120,
+    "why_this_machine": "round 5b's machine (an AMD engineering sample of the same generation) was no longer offered"
+  },
+  "software": {
+    "image": "vllm/vllm-openai:v0.34.0",
+    "vllm": "0.34.0",
+    "torch": "2.14.0",
+    "transformers": "5.22.2",
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "code_commit": "5d9bc94 (later commits add only results)",
+    "code_transfer": "rsync of the working tree without .git; no credentials on the machine"
+  },
+  "step_model": {
+    "file": "step-model/step_model.json",
+    "measured_on": "GPU 0 alone, engine with default flags, bench.step_model",
+    "step_base_ns": 15339532.92,
+    "ns_per_decoding_sequence": 55437.27,
+    "ns_per_prefill_token": 89445.61,
+    "decode_fit_mape": 0.0349,
+    "prefill_fit_mape": 0.0417,
+    "tokens_per_step": 331
+  },
+  "b_star": {
+    "value": 331,
+    "rule": "floor((0.9 * 50 ms - step_base) / max(per decoding sequence, per prefill token)), from step_model.json",
+    "validation": "bench.calibrate on seed 114, --levels 64 128, GPU 0 with --max-num-batched-tokens 331: see validate-b331/validate.log; p99 TPOT 43.5 ms at 128",
+    "corrected": false,
+    "used_by": "all four engines (--max-num-batched-tokens 331, --max-num-seqs default 256) and every worker's --tokens-per-step"
+  },
+  "criteria": {
+    "file": "README.md, section Pre-registered criteria",
+    "commit": "5d9bc94",
+    "committed_utc": "2026-12-17T03:36:59Z"
+  },
+  "predictions": {
+    "file": "predictions/predictions.csv",
+    "simulator": "bench.sim.routed, 4 replicas",
+    "engine_cost": "bench/results/2026-12-14-rtx4090-round4/engine-cost/engine_cost.json",
+    "commit": "4aa381d",
+    "committed_utc": "2026-12-17T03:49:37Z",
+    "formal_runs_started_utc": "2026-12-17T03:50:09Z"
+  },
+  "formal_runs": {
+    "count": 30,
+    "seeds": [
+      21,
+      24,
+      52
+    ],
+    "rates_req_per_s": {
+      "21": 114,
+      "24": 62.4,
+      "52": 83.2
+    },
+    "requests_per_window": {
+      "21": 7605,
+      "24": 4270,
+      "52": 3286
+    },
+    "bypassed_requests": {
+      "21": 731,
+      "24": 385,
+      "52": 378
+    },
+    "bypass": "requests arriving from 25% up to 75% of the window, one draw each from random.Random(42) in arrival order, bypassed below 0.2; sent to replica 0",
+    "ttft_slo_ms": 2000,
+    "tpot_slo_ms": 50,
+    "worker": {
+      "policy": "token-budget",
+      "calibrate": true,
+      "slots": 256,
+      "queue_capacity": 64,
+      "tokens_per_step": 331,
+      "restarted_for_every_run": true
+    },
+    "client": "bench.multi.replay, one process on the same machine as the engines",
+    "router_seed": 0,
+    "started_utc": "2026-12-17T03:50:09Z",
+    "finished_utc": "2026-12-17T04:27:20Z"
+  }
+}

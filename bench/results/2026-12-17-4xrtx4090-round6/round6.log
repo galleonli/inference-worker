@@ -1,0 +1,33 @@
+workload seed21-rate114.json sha256 30ffa0916fbb67917d19d308be6c171faf2332c02fffe49cee1f629c77e8fe08
+== 1 seed21-round_robin-seq-poll50-bypass0
+== 2 seed21-local_count-bypass0
+== 3 seed21-least_pending-seq-poll50-bypass0
+== 4 seed21-predicted_wait-seq-poll50-bypass0
+== 5 seed21-round_robin-seq-poll50-bypass20
+== 6 seed21-local_count-bypass20
+== 7 seed21-least_pending-seq-poll50-bypass20
+== 8 seed21-predicted_wait-seq-poll50-bypass20
+== 9 seed21-least_pending-seq-poll1000-bypass20
+== 10 seed21-least_pending-seq-poll5000-bypass20
+workload seed24-rate62.4.json sha256 65de99ba3f02cb7626103652ffbbd95e57be2ad0d47e86b46dbb3a4d2bb63cca
+== 11 seed24-round_robin-seq-poll50-bypass0
+== 12 seed24-local_count-bypass0
+== 13 seed24-least_pending-seq-poll50-bypass0
+== 14 seed24-predicted_wait-seq-poll50-bypass0
+== 15 seed24-round_robin-seq-poll50-bypass20
+== 16 seed24-local_count-bypass20
+== 17 seed24-least_pending-seq-poll50-bypass20
+== 18 seed24-predicted_wait-seq-poll50-bypass20
+== 19 seed24-least_pending-seq-poll1000-bypass20
+== 20 seed24-least_pending-seq-poll5000-bypass20
+workload seed52-rate83.2.json sha256 bba66fba35919b4235ea4695c34002dbf1b9aecb02ccba0d2d31c09c1bb16517
+== 21 seed52-round_robin-seq-poll50-bypass0
+== 22 seed52-local_count-bypass0
+== 23 seed52-least_pending-seq-poll50-bypass0
+== 24 seed52-predicted_wait-seq-poll50-bypass0
+== 25 seed52-round_robin-seq-poll50-bypass20
+== 26 seed52-local_count-bypass20
+== 27 seed52-least_pending-seq-poll50-bypass20
+== 28 seed52-predicted_wait-seq-poll50-bypass20
+== 29 seed52-least_pending-seq-poll1000-bypass20
+== 30 seed52-least_pending-seq-poll5000-bypass20

@@ -1,0 +1,5 @@
+engines default ready on 1 GPUs: 
+B* = 331
+engines batched331 ready on 1 GPUs: --max-num-batched-tokens 331
+validation B*=331: p99 TPOT at 128 = 43.47341017647059 ms
+PHASE1 DONE
