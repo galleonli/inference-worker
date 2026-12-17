@@ -50,6 +50,14 @@ The figure is drawn by `bench/plot_results.py` from the two result tables it
 names. The right panel uses 40-minute trace segments and the left one
 10-minute segments.
 
+![Requests per replica in groups of 40 over one round 5b run with 5 s load
+polls, without and with counting the router's own sends](docs/figures/herd.png)
+
+Without counting its own sends, the router sent all 719 shaded requests to
+replica 3, which rejected 441 of them; counting them, it spread the same
+requests over the four replicas (181, 174, 160 and 204) and all of them
+finished on time.
+
 ## What the worker does
 
 - **Execution slots.** `N` slots (default 1), each served by its own executor
