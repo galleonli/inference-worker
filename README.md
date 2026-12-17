@@ -147,6 +147,7 @@ Each round's directory under `bench/results/` has its own README with the criter
 | [4](bench/results/2026-12-14-rtx4090-round4/) | engine steps measured directly, a five-parameter cost model, the simulator checked against same-machine runs | Three of four criteria failed. The simulator is within 3.2% only for B* with admission. |
 | [5](bench/results/2026-12-15-4xrtx4090-round5/) | four replicas behind the router: four strategies, stale load views, three accounting modes, 600 s trace segments | Four of five criteria passed and the simulator criterion failed. The segments were shorter than the planned 2400 s. |
 | [5b](bench/results/2026-12-15-4xrtx4090-round5b/) | round 5 again with 2400 s segments | Four of five criteria passed. The simulator criterion failed again (mean error 3.4%, two runs off by about 15%). |
+| [6](bench/results/2026-12-17-4xrtx4090-round6/) | four replicas with 20% of the middle half's requests bypassing the router to one replica, and `local_count`, which never polls | Not run yet. |
 
 ## License
 
