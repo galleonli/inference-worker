@@ -12,6 +12,7 @@ snapshot does not cover yet. A polling thread calls every replica's
 GetWorkerState once per poll interval and gives each new snapshot to its
 view, which then drops the sends that, by the accounting rule, the snapshot
 already counts. See docs/design.md for the three rules and when each errs.
+The local_count strategy reads no snapshot, so with it the router never polls.
 """
 
 from collections.abc import Callable
@@ -29,7 +30,7 @@ from src.worker.policy import predicted_wait_ns
 from src.worker.step_model import StepModel
 
 
-STRATEGIES = ("round_robin", "p2c", "least_pending", "predicted_wait")
+STRATEGIES = ("round_robin", "p2c", "least_pending", "predicted_wait", "local_count")
 ACCOUNTING = ("none", "time", "seq")
 
 
@@ -68,13 +69,18 @@ class ReplicaView:
     With time and seq, a send is also dropped as soon as its result is known,
     whether the worker rejected it or it ended. The two differ only in which
     sends a new snapshot drops.
+
+    Whatever the accounting, in_flight holds the request ID of every send
+    whose result is not known yet; snapshots do not change it.
     """
     accounting: str
     snapshot: pb.WorkerSnapshot
     # Keyed by request ID, in send order.
     sends: dict[str, AccountedSend] = field(default_factory=dict)
+    in_flight: set[str] = field(default_factory=set)
 
     def record_send(self, request_id: str, prompt_tokens: int, sent_ns: int) -> None:
+        self.in_flight.add(request_id)
         if self.accounting != "none":
             self.sends[request_id] = AccountedSend(request_id, prompt_tokens, sent_ns)
 
@@ -85,6 +91,7 @@ class ReplicaView:
             send.admission_seq = admission_seq
 
     def record_result(self, request_id: str) -> None:
+        self.in_flight.discard(request_id)
         self.sends.pop(request_id, None)
 
     def apply_snapshot(self, snapshot: pb.WorkerSnapshot, poll_sent_ns: int) -> None:
@@ -121,7 +128,9 @@ class ReplicaPicker:
       tokens_per_step, the view's pending prompt tokens and decoding count and
       the request's prompt, times the snapshot's wait_correction. A replica
       whose decoding count leaves no prefill room predicts an infinite wait.
-    least_pending and predicted_wait break ties at random.
+    - local_count: the fewest sends in flight, from the view's in_flight
+      alone; the snapshot is not read.
+    least_pending, predicted_wait and local_count break ties at random.
 
     The Router and the multi-replica simulator (bench/sim/routed.py) both
     pick through this class. It keeps only round_robin's position, and the
@@ -152,6 +161,8 @@ class ReplicaPicker:
             return first
         if self.strategy == "least_pending":
             costs = [view.pending_prompt_tokens() for view in views]
+        elif self.strategy == "local_count":
+            costs = [len(view.in_flight) for view in views]
         else:
             costs = [self._predicted_wait(view, prompt_tokens) for view in views]
         lowest = min(costs)
@@ -183,7 +194,11 @@ class Router:
     stop() raises it. Every view is read and
     changed under one lock, which choose() holds while it decides, so a
     decision never sees half of a snapshot's update. decision_ns keeps how
-    long each choose() call took, including the wait for the lock.
+    long each choose() call took, including the wait for the lock, and
+    poll_ns how long each GetWorkerState call took, timed-out ones included.
+
+    With local_count the router never polls: start() gives every view an
+    empty snapshot and starts no thread, and poll_interval_ns is not used.
     """
 
     def __init__(
@@ -198,7 +213,8 @@ class Router:
         self.poll_interval_ns = poll_interval_ns
         self.gateway_session = gateway_session
         self.decision_ns: list[int] = []
-        # Written by the polling thread; read it after stop().
+        # Both written by the polling thread; read them after stop().
+        self.poll_ns: list[int] = []
         self.poll_timeouts = [0] * len(replicas)
         self._picker = ReplicaPicker(
             strategy, rng, step_model=step_model, tokens_per_step=tokens_per_step,
@@ -213,6 +229,11 @@ class Router:
 
     def start(self) -> None:
         """Take a first snapshot of every replica, then poll in the background."""
+        if self._picker.strategy == "local_count":
+            self._views = [
+                ReplicaView(self.accounting, pb.WorkerSnapshot()) for _ in self.replicas
+            ]
+            return
         snapshots = [self._poll(replica) for replica in self.replicas]
         self._views = [
             ReplicaView(self.accounting, snapshot) for snapshot, _ in snapshots
@@ -222,6 +243,8 @@ class Router:
 
     def stop(self) -> None:
         """Stop polling. Raises RuntimeError if polling had failed."""
+        if self._thread is None:
+            return
         self._stop.set()
         self._thread.join()
         if self._poll_error is not None:
@@ -264,7 +287,10 @@ class Router:
         )
         self._poll_count += 1
         sent_ns = self._clock()
-        return replica.stub.GetWorkerState(request, timeout=1), sent_ns
+        try:
+            return replica.stub.GetWorkerState(request, timeout=1), sent_ns
+        finally:
+            self.poll_ns.append(self._clock() - sent_ns)
 
     def _poll_loop(self) -> None:
         try:

@@ -345,7 +345,9 @@ arrives). The view's `pending_prompt_tokens` is the snapshot's plus the
 prompt tokens of every send on account; its `decoding_count` is the
 snapshot's. One polling thread waits `poll_interval`, calls `GetWorkerState`
 on every replica in turn, gives each snapshot to its view, and repeats.
-`start()` takes one snapshot of each replica first, so no view is ever empty.
+`start()` takes one snapshot of each replica first, so no view is ever empty,
+except under `local_count`, which never polls (see below). The router times
+every `GetWorkerState` call (`poll_ns`).
 A poll that runs past its 1 s deadline is dropped and counted for that
 replica (`poll_timeouts`, reported by the multi-replica replay), and the
 view keeps its last snapshot: a busy worker answered one poll in 1.27 s in
@@ -365,7 +367,13 @@ random. `predicted_wait` computes, for each replica, the same
 model, `tokens_per_step`, the view's two loads and the request's prompt,
 multiplies it by the snapshot's `wait_correction`, and takes the smallest,
 ties broken at random. A replica with no prefill room predicts an infinite
-wait.
+wait. `local_count` takes the replica with the fewest of the router's own
+requests in flight, ties broken at random. A request is in flight from
+`choose()` until its result is known, rejected or ended, whatever the
+accounting rule. `local_count` reads no snapshot, so with it the router
+never polls and the accounting rule and poll interval do not matter. It
+cannot see load that reaches a replica without passing through the router,
+except through its own requests on that replica taking longer to end.
 
 **Accounting.** The three rules differ only in which sends a new snapshot
 takes off the account. Under `time` and `seq`, a send also leaves the account

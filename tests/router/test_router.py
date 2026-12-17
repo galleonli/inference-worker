@@ -228,6 +228,32 @@ class StrategyTests(unittest.TestCase):
 
         self.assertEqual(router.choose("a", 10), 1)
 
+    def test_local_count_takes_the_fewest_sends_in_flight(self):
+        # The snapshots say replica 1 is far busier; local_count never reads them.
+        router = make_router(
+            "local_count", snapshot(pending=0), snapshot(pending=10_000), accounting="none",
+        )
+        self.addCleanup(router.stop)
+
+        first = router.choose("a", 10)
+        second = router.choose("b", 10)
+        router.record_result(first, "a")
+        third = router.choose("c", 10)
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(third, first)
+
+    def test_local_count_breaks_ties_at_random(self):
+        router = make_router("local_count", snapshot(), snapshot(), accounting="none")
+        self.addCleanup(router.stop)
+        chosen = set()
+        for index in range(50):
+            replica = router.choose(f"r{index}", 10)
+            chosen.add(replica)
+            router.record_result(replica, f"r{index}")
+
+        self.assertEqual(chosen, {0, 1})
+
     def test_every_decision_is_timed(self):
         router = make_router("round_robin", snapshot(), snapshot())
         self.addCleanup(router.stop)
@@ -250,6 +276,19 @@ class PickerTests(unittest.TestCase):
         second = picker.pick(views, 10)
 
         self.assertEqual((first, second), (1, 0))
+
+    def test_in_flight_ignores_snapshots_and_accounting(self):
+        for accounting in ("none", "time", "seq"):
+            with self.subTest(accounting=accounting):
+                view = ReplicaView(accounting, snapshot(state_seq=1))
+                view.record_send("a", 10, sent_ns=0)
+                view.record_send("b", 10, sent_ns=0)
+                view.record_receipt("a", 2)
+                view.apply_snapshot(snapshot(state_seq=5, pending=20), poll_sent_ns=100)
+
+                self.assertEqual(view.in_flight, {"a", "b"})
+                view.record_result("b")
+                self.assertEqual(view.in_flight, {"a"})
 
     def test_round_robin_keeps_its_place_across_picks(self):
         views = [ReplicaView("none", snapshot()) for _ in range(3)]
@@ -309,6 +348,45 @@ class PollingTests(unittest.TestCase):
         self.assertEqual(request.gateway_session, "router-1")
         self.assertEqual(router.view(1).pending_prompt_tokens(), 9)
 
+    def test_local_count_never_polls(self):
+        stubs = [FakeStub(snapshot()), FakeStub(snapshot())]
+        router = Router(
+            [Replica(f"worker-{index}", 1, stub) for index, stub in enumerate(stubs)],
+            "local_count", "none", poll_interval_ns=1_000_000,
+            gateway_session="router-1", rng=random.Random(0),
+        )
+
+        router.start()
+        router.choose("a", 10)
+        router.stop()
+
+        self.assertEqual([len(stub.requests) for stub in stubs], [0, 0])
+        self.assertEqual(router.poll_ns, [])
+
+    def test_every_poll_is_timed(self):
+        class TickingStub(FakeStub):
+            """Moves the clock 3 ms forward while it answers."""
+
+            def __init__(self, clock, *snapshots):
+                super().__init__(*snapshots)
+                self.clock = clock
+
+            def GetWorkerState(self, request, timeout):
+                self.clock.now_ns += 3_000_000
+                return super().GetWorkerState(request, timeout)
+
+        clock = Clock()
+        router = Router(
+            [Replica(f"worker-{index}", 1, TickingStub(clock, snapshot())) for index in range(2)],
+            "least_pending", "none", poll_interval_ns=3600 * 1_000_000_000,
+            gateway_session="router-1", rng=random.Random(0), clock=clock,
+        )
+
+        router.start()
+        router.stop()
+
+        self.assertEqual(router.poll_ns, [3_000_000, 3_000_000])
+
     def test_the_thread_applies_new_snapshots(self):
         stub = FakeStub(snapshot(state_seq=1, pending=0), snapshot(state_seq=2, pending=30))
         router = Router(
@@ -361,6 +439,8 @@ class PollingTests(unittest.TestCase):
 
         self.assertEqual(router.poll_timeouts, [1, 0])
         self.assertEqual(router.view(0).pending_prompt_tokens(), 20)
+        # The timed-out poll is timed too.
+        self.assertGreaterEqual(len(router.poll_ns), 5)
 
     def test_stop_reports_a_failed_poll(self):
         class FailingStub(FakeStub):
