@@ -1,6 +1,6 @@
 # Round 5: routing across four replicas, and how fresh the load view is
 
-这次运行的窗口是 600 秒，比任务说明的 2400 秒短，按 2400 秒重跑的结果在 round5b 目录（`bench/results/2026-12-15-4xrtx4090-round5b/`）。
+This run used 600 s windows, shorter than the planned 2400 s. The rerun with 2400 s windows is in [round 5b](../2026-12-15-4xrtx4090-round5b/).
 
 Qwen2.5-7B-Instruct on four RTX 4090s in one machine, one vLLM 0.34.0 engine
 per GPU, each behind its own token-budget worker with calibration. A router
@@ -15,14 +15,14 @@ run on the GPU machine.
 
 ## Pre-registered criteria
 
-Copied unchanged. The configuration is not changed and no metric redefined
+Written before the runs. The configuration is not changed and no metric redefined
 after the results are seen.
 
-- R1：轮询间隔 50 ms、记账 seq 时，四种路由策略的 goodput 在每个点上相差不超过 3%（最高值和最低值之差除以最低值）。
-- R2：记账 none 时，在同窗口、同为 1.2 倍负载下，和轮询间隔 50 ms、记账 seq 的 predicted_wait 比：轮询间隔 1 s 至少两个窗口低 8% 以上；5 s 至少两个窗口低 20% 以上。
-- R3：记账 seq 时，1 s 和 5 s 在每个点上都和同窗口、同负载的 50 ms predicted_wait 相差 3% 以内。
-- R4：记账 seq 和 time 在每个点上相差 2% 以内。
-- R5：仿真预测的 goodput 在全部运行上平均误差不超过 5%，单点不超过 10%。
+- R1: with 50 ms polls and seq accounting, the four routing strategies' goodput differs by at most 3% at every point ((max - min) / min).
+- R2: with no accounting, in the same window at 1.2 times load, compared with predicted_wait at 50 ms polls and seq accounting, 1 s polls are more than 8% lower in at least two windows, and 5 s polls more than 20% lower in at least two windows.
+- R3: with seq accounting, 1 s and 5 s polls are within 3% of predicted_wait at 50 ms in the same window and load, at every point.
+- R4: seq and time accounting are within 2% of each other at every point.
+- R5: the simulator's predicted goodput has a mean error of at most 5% over all runs, and at most 10% at any point.
 
 ## Judging rules
 
@@ -211,7 +211,7 @@ Mean |goodput error| 2.2% over 54 runs; 33 runs were within 1%. The errors that 
 - The engine log of the B* validation on GPU 0 was overwritten by the log of
   the four-engine start under the same label; `validate-b325/validate.log`
   and `phase1.log` keep the validation's own output.
-- The 1.2x and 1.5x loads were taken from the brief as given; at 1.2x most
+- The 1.2x and 1.5x loads were fixed in the plan, at 1.2x most
   points have no overload at all, so R1 and R3 there compare runs in which
   nearly every request succeeded.
 

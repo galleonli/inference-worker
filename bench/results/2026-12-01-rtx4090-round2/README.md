@@ -252,19 +252,12 @@ the first token instead:
 
 ## Predictions and outcomes
 
-The criteria were written before the runs and are quoted as given:
-
-> - H1：seed 24 和 seed 52 在 1.2C 下，g-B* 的成功请求中 TPOT 超过 50 ms 的比例低于 5%（第一轮约 45%）。
-> - H2：seed 24 和 seed 52 上，B* 各配置中最好的 SLO goodput，在 1.2C 不低于 a0 的 1.3 倍，在 1.5C 不低于 a0 的 2 倍。预测值：seed 24 为 11 到 13 req/s，seed 52 为 27 到 33 req/s。
-> - H3：i 在每个点上与 h 中最好的一个相差不超过 3%。
-> - H4：seed 21 在 1.0C 和 1.2C 下，g-B* 不比 a0 低 3% 以上。seed 21 在 1.5C 的预测值是 19 到 22 req/s。
-
-In English: H1, under g-B at 1.2C on seeds 24 and 52, fewer than 5% of
-successes exceed 50 ms TPOT (about 45% in round 1). H2, on seeds 24 and 52 the
+The criteria were written before the runs. H1: under g-B* at 1.2C on seeds 24 and 52, fewer than 5% of
+successes exceed 50 ms TPOT (about 45% in round 1). H2: on seeds 24 and 52 the
 best B* configuration reaches at least 1.3 times a0's goodput at 1.2C and 2
 times at 1.5C, predicted 11–13 req/s on seed 24 and 27–33 req/s on seed 52.
-H3, i is within 3% of the best h at every point. H4, on seed 21 at 1.0C and
-1.2C g-B is not more than 3% below a0, and seed 21 at 1.5C is predicted at
+H3: i is within 3% of the best h at every point. H4: on seed 21 at 1.0C and
+1.2C g-B* is not more than 3% below a0, and seed 21 at 1.5C is predicted at
 19–22 req/s. "B* configurations" below are `g-B`, every `h` and `i`.
 
 | | Point | Measured | Criterion | Result |

@@ -9,14 +9,14 @@ judging them below were committed before any measurement of this round
 
 ## Pre-registered criteria
 
-Copied unchanged. The EngineCost form and parameters are not changed after the
+Written before the runs. The EngineCost form and parameters are not changed after the
 validation runs are seen; any improvement would be a separate version marked
-"事后" (post hoc), with both versions kept.
+"post hoc", with both versions kept.
 
-- S1：五参数模型在测量格点上的平均绝对残差不超过 8%，没有格点超过 20%。
-- S2：30 个验证点上，预测的 SLO goodput 与实测的平均绝对误差不超过 5%，单点不超过 15%。
-- S3：每个点上，预测的"成功请求中 TPOT 超标比例"与实测相差不超过 15 个百分点。
-- S4：按预算分组，预测的 p99 TPOT 与实测相差不超过 15%。
+- S1: the five-parameter model's mean absolute residual over the measured grid points is at most 8%, and no point exceeds 20%.
+- S2: over the 30 validation points, the mean absolute error of predicted against measured SLO goodput is at most 5%, and no point exceeds 15%.
+- S3: at every point, the predicted share of successful requests over the TPOT SLO is within 15 percentage points of the measured share.
+- S4: grouped by budget, predicted p99 TPOT is within 15% of measured.
 
 ## Judging rules
 

@@ -9,13 +9,13 @@ token budget B* alone (`g-B`), and B* with vLLM's own queued-token limit
 
 ## Pre-registered criteria
 
-Written before the runs, copied here unchanged. The four calibration
+Written before the runs. The four calibration
 constants (64, 16, 0.9, one half) were not tuned on these windows.
 
-- K1：j 在每个窗口每个速率上，goodput 不低于 h-t12000 的 97%。在 seed 21 上同时不低于 h-t4000 的 97%。按请求数和按 token 各判一次。
-- K2：seed 24 和 52 的 1.2C、1.5C 四个点上，j 不低于 i 的 98%。
-- K3：seed 21 在 1.5C 下，j 比 i 至少高 5%。预测值是 18.5 到 19.5 req/s。
-- K4：j 的每次运行中，被接受但在 deadline 没有首 token 的请求不超过被接受请求的 10%。
+- K1: in every window and at every rate, j reaches at least 97% of h-t12000's goodput, and on seed 21 also at least 97% of h-t4000's. Judged once by requests and once by tokens.
+- K2: at the four points of seeds 24 and 52 at 1.2C and 1.5C, j reaches at least 98% of i.
+- K3: on seed 21 at 1.5C, j is at least 5% above i. Predicted 18.5 to 19.5 req/s.
+- K4: in every run of j, accepted requests without a first token by their deadline are at most 10% of accepted requests.
 
 Judging rules fixed in `scripts/analyze3.py` before any data: the repeated
 point (seed 21 at 1.5C) is judged on the mean of its three runs, and each run
