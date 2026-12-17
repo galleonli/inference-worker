@@ -35,6 +35,15 @@ arrival trace, so 1.5C replays that segment 1.5 times as fast.
   Counting by time and by sequence number differed by at most 0.7%, so on
   one machine the sequence rule gave no measurable benefit.
   ([round 5b](bench/results/2026-12-15-4xrtx4090-round5b/))
+- Without any traffic bypassing the router, the four strategies, round_robin
+  included, were within 1.7% of each other. When about one request in ten,
+  drawn from the middle half of each segment, went straight to replica 0
+  without passing the router, least_pending at 50 ms polls met the SLOs for
+  82.5%, 94.0% and 100% of those requests, against 49.5%, 79.0% and 87.6% for
+  round_robin. local_count, which never polls and counts only the router's
+  own requests in flight, reached 53.5%, 84.4% and 100%. Overall SLO goodput
+  rose only 1.9% to 2.4%, because the routed requests did about equally well
+  under every strategy. ([round 6](bench/results/2026-12-17-4xrtx4090-round6/))
 - The simulator predicted SLO goodput within 3.2% for the per-step budget
   B* with admission, and was off by up to 38.4% for the default engine and
   for twice the budget. ([round 4](bench/results/2026-12-14-rtx4090-round4/))
