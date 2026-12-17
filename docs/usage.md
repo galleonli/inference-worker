@@ -1,0 +1,286 @@
+# Running and measuring the worker
+
+Setup, server options, tests, and the commands behind each benchmark in [bench/results](../bench/results/). The [README](../README.md) describes what the worker does and what was measured.
+
+## Setup
+
+Python 3.10 or later. From the repository root:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r src/worker/requirements.txt
+sh scripts/gen_proto.sh
+```
+
+`scripts/gen_proto.sh` writes the protobuf and gRPC stubs to
+`src/worker/generated/`. That directory is not committed.
+
+## Run
+
+```sh
+.venv/bin/python -m src.worker.server --address 127.0.0.1:50051 --worker-id worker-1 --session 1
+```
+
+In another terminal:
+
+```sh
+.venv/bin/python -m src.worker.client --address 127.0.0.1:50051 --work-ms 10 --text hello
+```
+
+The client prints the admission event, the outcome event, and a snapshot.
+Server options: `--slots` (default 1), `--policy` (`fifo`, `work-cap`,
+`deadline`, or `token-budget`; default `fifo`), `--queue-capacity` (default 4;
+the queue limit for every policy), `--max-queued-work-ms` (default 1000; the
+extra work limit for `work-cap`), `--record-capacity` (default 1024),
+`--retention-seconds` (default 60). `token-budget` also needs `--step-model`
+(a JSON file from `bench/step_model.py`) and `--tokens-per-step` (the engine's
+`--max-num-batched-tokens`), and serves only `llm-v1`: it rejects other
+requests as `INVALID_INPUT`. With it, `--calibrate` turns on the correction
+of predicted waits, and `--prediction-log` names a CSV file that gets one row
+per accepted request with its predicted and actual wait. The RPC concurrency
+limits are sized from `--slots` and the policy's queue limit, so the policy
+always rejects before the transport does.
+
+To serve `llm-v1`, add `--engine-url` (for example `http://127.0.0.1:8000`),
+`--latency-model` (a JSON file with `prefill_ns_per_prompt_token`,
+`prefill_base_ns`, and `ns_per_output_token`), and optionally `--model`
+(default `Qwen/Qwen2.5-7B-Instruct`) and `--assumed-output-tokens`, which
+makes every slot estimate use that fixed output length instead of the
+request's. `bench/fake_engine.py` stands in for `vllm serve` without a GPU.
+
+The request payload is UTF-8 JSON such as `{"work_ns":10000000,"text":"hello"}`.
+`work_ns` is an integer from 0 to 5,000,000,000 and `text` is optional. Payloads
+are limited to 64 KiB, IDs to 128 characters, and time budgets to 60 seconds.
+
+## Test
+
+```sh
+.venv/bin/python -m unittest discover -s tests/worker -v
+.venv/bin/python -m unittest discover -s tests/router -v
+.venv/bin/python -m unittest discover -s tests/bench -v
+```
+
+`test_state.py`, `test_retention.py`, `test_slots.py`, and `test_policy.py`
+exercise the state machine and policies directly; some of their tests and
+`test_server.py`, `test_replay.py`, and `test_irregular_replay.py` start real
+gRPC servers on localhost. `test_compare_policies.py` runs a small comparison
+end to end.
+
+## Replay a workload
+
+```sh
+.venv/bin/python -m bench.synthetic.workload --output /tmp/workload.json \
+  --seed 1 --count 1000 --interval-ms 10 \
+  --short-ms 10 --long-ms 100 --long-fraction 0.2 --timeout-ms 1000
+
+.venv/bin/python -m src.worker.server --address 127.0.0.1:50051 --queue-capacity 4
+
+.venv/bin/python -m bench.synthetic.replay \
+  --workload /tmp/workload.json --output /tmp/results.json \
+  --address 127.0.0.1:50051 --worker-id worker-1 --session 1 --poll-interval-ms 100
+```
+
+The replay client is open-loop: it sends each request at its scheduled arrival
+time whether or not earlier requests have finished, so a slow worker cannot
+slow down the arrival process that is measuring it.
+
+A schedule may instead carry `window_ns`. Its arrivals may then be any
+nondecreasing times inside the window, and goodput is measured over
+`window_ns`.
+
+## Compare policies on a BurstGPT trace
+
+Download `data/BurstGPT_1.csv` from
+[BurstGPT](https://github.com/HPMLL/BurstGPT) into `data/`, which is not
+committed. Then:
+
+```sh
+.venv/bin/python -m bench.trace.burstgpt --trace data/BurstGPT_1.csv \
+  --output /tmp/trace.json --start-s 50000 --duration-s 3600 --rate 5
+
+.venv/bin/python -m bench.synthetic.compare_policies --trace data/BurstGPT_1.csv \
+  --output /tmp/comparison.csv --rates 2 4 8 --seeds 1 2 --duration-s 600 \
+  --slots 1 --queue-capacity 4 --max-queued-work-ms 1000
+```
+
+`burstgpt.py` keeps the arrival pattern of the chosen window and multiplies
+every timestamp by one factor, so the requests arrive at `--rate` per second on
+average and the bursts keep their shape. This is the RPS scaling of the
+BurstGPT paper (Wang et al., "BurstGPT: A Real-world Workload Dataset to
+Optimize LLM Serving Systems", [arXiv:2401.17644](https://arxiv.org/abs/2401.17644)).
+The trace's timestamps have one-second resolution, so after scaling many
+requests arrive at the same instant.
+
+With `--artifact synthetic-v1` (the default), each request's work is
+`prompt_tokens * ns_per_prompt_token + output_tokens * ns_per_output_token`,
+capped at the synthetic executor's 5 s limit. The two costs are placeholders,
+and both are written into the schedule.
+
+With `--artifact llm-v1`, the token counts go to a real engine. Each request's
+deadline is its first-token deadline, arrival plus `--ttft-slo-ms` (default
+2000), and `--timeout-ms` (default 300000) bounds the whole request. Trace
+rows with no output tokens are requests that failed in the trace, so they are
+left out before the arrivals are scaled; the schedule records how many as
+`failed_request_count`. Prompts are shortened so prompt plus output fits
+`--max-model-len` (default 32768), and an empty prompt gets one token; the
+count of such requests is written into the schedule as `adjusted_token_count`.
+
+`compare_policies.py` writes one schedule per rate and seed next to the CSV,
+with the seed choosing the trace window, and replays it under each
+configuration in `--configs` against a fresh worker process. Rows for the same
+rate and seed have the same `workload_sha256`. One column per request status
+(`success`, `rejected`, `execution_failed`, `timeout`, `transport_error`, ...)
+adds up to `request_count`; the script prints a warning for any row with
+transport errors, because those requests never reached the policy and the row
+cannot be compared. `--record-capacity` and `--retention-seconds` are passed to
+each worker.
+
+For `llm-v1`, start `vllm serve` first and pass its address:
+
+```sh
+.venv/bin/python -m bench.synthetic.compare_policies --trace data/BurstGPT_1.csv \
+  --output /tmp/llm.csv --artifact llm-v1 --engine-url http://127.0.0.1:8000 \
+  --latency-model latency.json --slots 16 --queue-capacity 32 \
+  --configs passthrough fifo work-cap deadline deadline-assumed --assumed-output-tokens 200 \
+  --rates 2 4 --seeds 1 --duration-s 600 --record-capacity 8192
+```
+
+Each row then adds the TTFT (from the scheduled arrival to the first token)
+and TPOT (the mean gap between later tokens) percentiles, and four numbers
+over the requests that met both SLOs, TTFT at most `--ttft-slo-ms` and TPOT
+at most `--tpot-slo-ms` (default 50): their count, their share of all
+requests (`slo_met_share`), and per second of the measurement window, their
+number (`slo_goodput_per_second`) and their prompt and output tokens
+(`slo_token_goodput_per_second`). The
+client derives TTFT from the token times the worker reports, so it includes
+the time the result takes to reach the client. `deadline-assumed` runs
+DeadlineAware with `--assumed-output-tokens` in place of each request's output
+length. `passthrough` is the baseline without worker-side queueing: the worker
+gets one slot per request in the schedule and no queue, so every request goes
+to the engine the moment it arrives and all waiting happens inside the engine.
+
+Every configuration, `passthrough` included, gives up on a request whose first
+token has not arrived by its deadline: the worker closes the engine connection
+and the engine aborts the request. This has two consequences. First, the
+passthrough baseline sheds load too: a request still waiting in the engine at
+its deadline stops taking engine capacity, so the baseline is not an engine
+whose queue grows without limit. Second, the TTFT percentiles cover only
+successful requests, which all got their first token by the deadline, so they
+are cut off at `--ttft-slo-ms` and cannot show how late the other requests
+would have been. The main metric is therefore `slo_goodput_per_second`, read
+together with the status counts.
+
+To see what the worker itself adds, `overhead.py` replays one low-rate
+`llm-v1` schedule twice against the same engine, first straight through the
+engine executor and then through a passthrough worker, and reports both runs'
+TTFT and TPOT percentiles and the worker run minus the direct run:
+
+```sh
+.venv/bin/python -m bench.synthetic.overhead --workload /tmp/llm-rate0.5.json \
+  --output /tmp/overhead.json --engine-url http://127.0.0.1:8000 --latency-model latency.json
+```
+
+The latency model comes from `calibrate.py`. It sends the same requests,
+spread over one window's prompt and output range, at each concurrency in
+`--levels`, fits the model at each level, and picks as slots the highest level
+whose p99 TPOT stays within `--tpot-slo-ms`:
+
+```sh
+.venv/bin/python -m bench.calibrate --trace data/BurstGPT_1.csv --output-dir /tmp/calibration \
+  --engine-url http://127.0.0.1:8000 --seed 114 --levels 1 8 16 32 64 128
+```
+
+The token-budget policy needs a step model instead. `step_model.py` measures
+it on an engine started with its default flags and writes the three
+parameters, the fits, and the budget `tokens_per_step`. The engine for a
+token-budget worker is then restarted with `--max-num-batched-tokens` set to
+that budget, and `compare_policies.py` runs the `token-budget` configuration,
+or `token-budget-calibrated` with calibration on, with `--step-model` and
+`--tokens-per-step`. Both save the worker's prediction log next to the
+workload:
+
+```sh
+.venv/bin/python -m bench.step_model --output /tmp/step_model.json \
+  --engine-url http://127.0.0.1:8000
+```
+
+A fixed token budget per step is the idea of Sarathi-Serve (Agrawal et al.,
+"Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve",
+OSDI 2024). [design.md](design.md) gives the policy's rule and its
+limits.
+
+For `llm-v1`, `compare_policies.py` also reads the engine's `/metrics`
+before and after each run. It saves both snapshots next to the CSV and adds
+`engine_*` columns: vLLM's own TTFT, inter-token, per-output-token and queue
+time percentiles, its preemptions and admission rejections, and the most
+requests it held waiting. `--save-request-timings` writes each request's
+status, TTFT, TPOT, and prompt and output length for the named
+configurations, with its `attempt_id` to join the prediction log.
+
+## Simulate a run
+
+`step_cost.py` measures engine steps directly on an engine started with its
+default flags: while N requests with C-token prompts decode, it injects one
+L-token prompt and reads that step's duration from the longer gap it causes
+in every stream. It needs the engine's log for the KV cache size, and skips
+grid points that would fill more than 80% of it. `fit_cost.py` fits the
+engine cost model to the measured steps and reports every point's residual:
+
+```sh
+.venv/bin/python -m bench.step_cost --output /tmp/step_cost.json \
+  --engine-url http://127.0.0.1:8000 --engine-log /tmp/vllm.log
+.venv/bin/python -m bench.sim.fit_cost --step-cost /tmp/step_cost.json \
+  --output /tmp/engine_cost.json
+```
+
+`bench.sim.replay` then replays a workload file against a simulated engine
+with that cost, through a passthrough worker or, with `--step-model` and
+`--tokens-per-step`, the token-budget worker (`--calibrate` for calibration).
+It writes the same row and per-request timings as `compare_policies.py`:
+
+```sh
+.venv/bin/python -m bench.sim.replay --workload /tmp/llm-rate18-seed21.json \
+  --engine-cost /tmp/engine_cost.json --max-num-batched-tokens 327 \
+  --output /tmp/simulated.csv --request-timings /tmp/simulated-requests.csv
+```
+
+[design.md](design.md) states the scheduling rules the simulation follows and what
+it leaves out.
+
+`bench.sim.routed` simulates a routed run: several such engines, each with a
+token-budget worker, and in front of them the router's own `ReplicaView` and
+strategy code, polled every `--poll-interval-ms` of simulated time. It writes
+the report and per-request CSV that `bench.multi.replay` writes:
+
+```sh
+.venv/bin/python -m bench.sim.routed --workload /tmp/llm-rate114-seed21.json \
+  --engine-cost /tmp/engine_cost.json --max-num-batched-tokens 327 \
+  --replicas 4 --strategy predicted_wait --accounting seq --poll-interval-ms 50 \
+  --step-model /tmp/step_model.json --tokens-per-step 327 --calibrate \
+  --output /tmp/simulated-routed.json --request-timings /tmp/simulated-routed.csv
+```
+
+Nothing takes time between the simulated router and workers, so `time` and
+`seq` accounting give identical runs there; see [design.md](design.md).
+
+## Route across replicas
+
+`bench.multi.replay` replays an llm-v1 workload across several running
+workers. At each arrival it asks the router for a replica and sends the
+request straight to that worker:
+
+```sh
+.venv/bin/python -m bench.multi.replay --workload /tmp/llm-rate18-seed21.json \
+  --replica worker-1=127.0.0.1:50051 --replica worker-2=127.0.0.1:50052 \
+  --strategy least_pending --accounting seq --poll-interval-ms 100 \
+  --output /tmp/routed.json --request-timings /tmp/routed-requests.csv
+```
+
+`--strategy` is `round_robin`, `p2c`, `least_pending` or `predicted_wait`
+(which also takes `--step-model` and `--tokens-per-step`), and `--accounting`
+is `none`, `time` or `seq`. The report has the single-worker summary plus
+each replica's request count and SLO goodput, the imbalance of accepted
+prompt tokens across replicas (largest over mean), the p50 and p99 send
+lateness and the router's decision time. The per-request CSV adds the
+`replica` and `send_lateness_ms` columns. [design.md](design.md) explains the
+accounting rules.
